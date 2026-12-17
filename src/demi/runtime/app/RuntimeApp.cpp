@@ -783,7 +783,9 @@ int runProject(const RuntimeOptions &options) {
                 .graphicsApi = configuredGraphicsApi(),
                 .vsync = loaded.project.display.vsync,
                 .debugGraphics = false,
-                .windowMode = loaded.project.build.window.mode,
+                .windowMode = options.windowWidth > 0
+                                  ? "windowed"
+                                  : loaded.project.build.window.mode,
             },
             AssetRegistry{.projectDirectory = assetRegistry.projectDirectory,
                           .assets = {},
@@ -1094,7 +1096,9 @@ int runProject(const RuntimeOptions &options) {
                 .graphicsApi = configuredGraphicsApi(),
                 .vsync = loaded.project.display.vsync,
                 .debugGraphics = false,
-                .windowMode = loaded.project.build.window.mode},
+                .windowMode = options.windowWidth > 0
+                                  ? "windowed"
+                                  : loaded.project.build.window.mode},
             AssetRegistry{.projectDirectory = assetRegistry.projectDirectory,
                           .assets = {},
                           .diagnostics = {}},

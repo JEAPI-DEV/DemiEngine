@@ -18,6 +18,7 @@
 #include "demi/runtime/terrain/TerrainLodResidency.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
 #include "demi/runtime/terrain/TerrainVegetationWorld.h"
+#include "demi/runtime/terrain/TerrainScatterBatches.h"
 
 #include "demi/runtime/concurrency/JobSystem.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
@@ -751,6 +752,22 @@ SceneVisibility3D extractVisibleMeshes3D(
            (modelSections && !metadata.mesh->model.empty() &&
             metadata.mesh->material.empty()));
       if (metadata.instances) {
+        // Regional foliage batches already have an immutable hierarchy and
+        // aggregate proxy selection. Once their owner is outside the close
+        // interaction range, skip the ordinary copy walk entirely; otherwise
+        // distant copies are traversed and then rendered a second time by the
+        // aggregate path. Authored MeshInstances remain on the normal path.
+        const bool generatedFoliageBatch =
+            metadata.entity && metadata.entity->hasComponent<TerrainScatterBatch>();
+        const Vec3 batchDelta{metadata.transform->position.x - frame.position.x,
+                              metadata.transform->position.y - frame.position.y,
+                              metadata.transform->position.z - frame.position.z};
+        constexpr float closeFoliageDistance = 256.0F;
+        if (generatedFoliageBatch &&
+            math::dot(batchDelta, batchDelta) >
+                closeFoliageDistance * closeFoliageDistance) {
+          continue;
+        }
         auto *shared =
             preparedInstances != nullptr && metadata.terrain == nullptr
                 ? &preparedInstances->source(*metadata.entity)
