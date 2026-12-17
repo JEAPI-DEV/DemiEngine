@@ -17,6 +17,7 @@
 #include "demi/runtime/scene/model/MeshMaterialSections3D.h"
 #include "demi/runtime/terrain/TerrainLodResidency.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
+#include "demi/runtime/terrain/TerrainVegetationWorld.h"
 
 #include "demi/runtime/concurrency/JobSystem.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
@@ -801,6 +802,24 @@ SceneVisibility3D extractVisibleMeshes3D(
     }
   }
 
+  // Cell hierarchies are prepared asynchronously and remain immutable after
+  // adoption. Selection is kept outside ordinary mesh visibility so future
+  // GPU instance/proxy submission does not create scene draw records.
+  for (const auto &entity : world.entities) {
+    const auto *owner = entity.component<TerrainVegetationCellOwner>();
+    const auto *transform = entity.component<Transform3DComponent>();
+    if (!entity.enabled || !owner || !owner->foliage || !transform) {
+      continue;
+    }
+    const auto selected = owner->foliage->select(
+        frame.position, std::max(frame.camera.farClip, 0.0F));
+    for (const auto tile : selected) {
+      result.foliageTiles.push_back(
+          {owner->foliage.get(), tile,
+           WorldTransform3D{transform->position, transform->rotation,
+                            transform->scale}});
+    }
+  }
   recordInstanceCullingStatistics(result, frame.viewId);
   return result;
 }

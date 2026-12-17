@@ -5,6 +5,7 @@
 #include "demi/runtime/render/bgfx3d/MeshInstancePreparation3D.h"
 #include "demi/runtime/scene/Transform3DHierarchy.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
+#include "demi/runtime/terrain/TerrainFoliageHierarchy.h"
 #include <array>
 #include <functional>
 #include <string_view>
@@ -78,6 +79,15 @@ struct SceneVisibility3D {
   std::size_t sectionSourcesExamined = 0;
   std::size_t sectionCopiesExamined = 0;
   std::size_t sectionDrawsEmitted = 0;
+  // Procedural foliage is selected from immutable cell hierarchies. These
+  // records are consumed by the foliage renderer and do not become meshes in
+  // the ordinary scene visibility list.
+  struct FoliageTile {
+    const TerrainFoliageHierarchy *hierarchy = nullptr;
+    TerrainFoliageVisibleTile selection;
+    WorldTransform3D cellTransform;
+  };
+  std::vector<FoliageTile> foliageTiles;
 };
 
 // Extracts immutable draw inputs in World order. Bounds tests may run on the

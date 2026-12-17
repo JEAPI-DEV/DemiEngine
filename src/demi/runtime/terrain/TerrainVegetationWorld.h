@@ -1,6 +1,7 @@
 #pragma once
 
 #include "demi/runtime/terrain/TerrainVegetationResidency.h"
+#include "demi/runtime/terrain/TerrainFoliageHierarchy.h"
 
 #include <filesystem>
 #include <map>
@@ -16,6 +17,7 @@ class RuntimePrefabService;
 struct TerrainVegetationCellOwner {
   std::string regionOwner;
   TerrainVegetationCellKey key;
+  std::shared_ptr<const TerrainFoliageHierarchy> foliage;
 };
 
 [[nodiscard]] std::string terrainVegetationCellOwnerId(std::string_view ownerId,

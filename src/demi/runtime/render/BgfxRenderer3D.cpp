@@ -65,7 +65,7 @@ BgfxRenderer3D::BgfxRenderer3D(GpuResources &resources,
       terrainMeshes_(resources), terrainLodResidency_(extractionJobs_),
       terrainGpuFields_(resources, extractionJobs_),
       terrainMaterials_(resources, extractionJobs_), terrainPatches_(resources),
-      reliefMeshes_(resources) {}
+      foliageGpuProxies_(resources), reliefMeshes_(resources) {}
 
 BgfxRenderer3D::~BgfxRenderer3D() { shutdown(); }
 
@@ -264,6 +264,8 @@ void BgfxRenderer3D::shutdown() {
   skinImportUniform_ = {};
   deformedMeshes_.clear();
   terrainPatches_.clear();
+  foliageGpuProxies_.clear();
+  foliageProxyMeshes_.clear();
   terrainGpuFields_.clear();
   terrainMaterials_.clear();
   for (auto *program :

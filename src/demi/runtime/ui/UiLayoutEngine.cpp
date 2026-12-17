@@ -142,6 +142,7 @@ void UiLayoutEngine::layout(const UiDocument &document,
   document.layoutDirty_ = false;
   document.layoutViewport_ = viewportSize;
   ++document.layoutRevision_;
+  document.presentationDirty_ = true;
 }
 
 } // namespace demi::runtime::ui

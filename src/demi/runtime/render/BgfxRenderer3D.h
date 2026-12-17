@@ -15,6 +15,8 @@
 #include "demi/runtime/render/bgfx3d/DeformedMeshCache3D.h"
 #include "demi/runtime/render/bgfx3d/DirectionalShadow3D.h"
 #include "demi/runtime/render/bgfx3d/GpuMesh3D.h"
+#include "demi/runtime/render/bgfx3d/TerrainFoliageGpuProxyCache.h"
+#include "demi/runtime/terrain/TerrainFoliageProxyCache.h"
 #include "demi/runtime/render/bgfx3d/GpuSkinnedMesh3D.h"
 #include "demi/runtime/render/bgfx3d/MeshInstancePreparation3D.h"
 #include "demi/runtime/render/bgfx3d/MeshPbrBindings3D.h"
@@ -200,7 +202,7 @@ private:
                            ProgramHandle defaultSkinnedProgram,
                            MeshSubmissionStatistics &, std::string &error,
                            int selectedSurfacePass = -1,
-                           PreparedInstanceView3D *preparedInstances = nullptr);
+                            PreparedInstanceView3D *preparedInstances = nullptr);
   [[nodiscard]] bool opaqueInstanceSourceEligible(
       const MeshInstancePreparation3D::EntitySource &source) const;
   [[nodiscard]] bool compileOpaqueInstanceSource(
@@ -318,6 +320,8 @@ private:
   TerrainGpuFieldCache3D terrainGpuFields_;
   TerrainMaterialResidency3D terrainMaterials_;
   TerrainPatchBatch3D terrainPatches_;
+  TerrainFoliageGpuProxyCache foliageGpuProxies_;
+  demi::runtime::TerrainFoliageProxyCache foliageProxyMeshes_;
   std::string terrainGpuCapabilityReason_;
   std::string reportedTerrainGpuFallback_;
   ProgramHandle terrainProgram_;

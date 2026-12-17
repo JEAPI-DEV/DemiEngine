@@ -536,6 +536,11 @@ endif()
 
 add_library(demi-render3d-bgfx STATIC
   src/demi/runtime/render/bgfx3d/DeformedMeshCache3D.cpp
+  src/demi/runtime/terrain/TerrainFoliageHierarchy.cpp
+  src/demi/runtime/terrain/TerrainFoliageProxy.cpp
+  src/demi/runtime/terrain/TerrainFoliageProxyCache.cpp
+  src/demi/runtime/render/bgfx3d/TerrainFoliageGpuProxy.cpp
+  src/demi/runtime/render/bgfx3d/TerrainFoliageGpuProxyCache.cpp
   src/demi/runtime/render/BgfxRenderer3D.cpp
   src/demi/runtime/render/BgfxRenderer3DMeshes.cpp
   src/demi/runtime/render/BgfxRenderer3DOpaqueInstances.cpp

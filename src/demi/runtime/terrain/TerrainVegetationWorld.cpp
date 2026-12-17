@@ -220,6 +220,10 @@ bool TerrainVegetationWorld::update(World &world,
                   : std::span<const std::string>{};
       const auto *prepared = residency_.prepared(key);
       if (prepared) {
+        if (auto *cellOwner = publication.commands.pendingEntity(cellId)
+                                   ->component<TerrainVegetationCellOwner>()) {
+          cellOwner->foliage = prepared->foliageHierarchy;
+        }
         // Snapshot the pending owner before adoption can reallocate commands.
         const Entity ownerSnapshot =
             *publication.commands.pendingEntity(cellId);
@@ -249,6 +253,9 @@ bool TerrainVegetationWorld::update(World &world,
       publication.commit();
       ++publications;
     }
+    RuntimeProfiler::setGauge("Terrain.vegetation.publications", publications);
+    RuntimeProfiler::setGauge("Terrain.vegetation.publication_budgeted",
+                              awaitingPublication_ ? 1 : 0);
     return true;
   } catch (const std::exception &exception) {
     error = exception.what();

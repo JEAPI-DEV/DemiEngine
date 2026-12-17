@@ -34,6 +34,18 @@ Color uiPanelFillColor(const UiNode &node) {
 
 std::vector<UiPresentationNode>
 buildUiPresentation(const UiDocument &document) {
+  UiLayoutEngine{}.ensure(document, document.canvasSize);
+  if (!document.presentationDirty_) {
+    std::vector<UiPresentationNode> result;
+    result.reserve(document.presentationCache_.size());
+    for (const auto &entry : document.presentationCache_) {
+      result.push_back({.node = &document.nodes[entry.nodeIndex],
+                        .effectiveLayer = entry.effectiveLayer,
+                        .visible = entry.visible});
+    }
+    return result;
+  }
+
   std::unordered_map<std::string, std::size_t> indexById;
   indexById.reserve(document.nodes.size());
   for (std::size_t index = 0; index < document.nodes.size(); ++index)
@@ -80,6 +92,16 @@ buildUiPresentation(const UiDocument &document) {
       [](const UiPresentationNode &left, const UiPresentationNode &right) {
         return left.effectiveLayer < right.effectiveLayer;
       });
+
+  document.presentationCache_.clear();
+  document.presentationCache_.reserve(result.size());
+  for (const auto &item : result) {
+    document.presentationCache_.push_back(
+        {.nodeIndex = static_cast<std::size_t>(item.node - document.nodes.data()),
+         .effectiveLayer = item.effectiveLayer,
+         .visible = item.visible});
+  }
+  document.presentationDirty_ = false;
   return result;
 }
 

@@ -25,6 +25,9 @@ set(DEMI_RUNTIME_COMMON_SOURCES
   src/demi/runtime/terrain/TerrainWorldBatch.cpp
   src/demi/runtime/terrain/TerrainCellPreparation.cpp
   src/demi/runtime/terrain/TerrainVegetationWorld.cpp
+  src/demi/runtime/terrain/TerrainFoliageHierarchy.cpp
+  src/demi/runtime/terrain/TerrainFoliageProxy.cpp
+  src/demi/runtime/terrain/TerrainFoliageProxyCache.cpp
   src/demi/runtime/terrain/TerrainScatterRuntime.cpp
   src/demi/runtime/terrain/TerrainScatterBatches.cpp
   src/demi/runtime/terrain/TerrainScatterCollision.cpp

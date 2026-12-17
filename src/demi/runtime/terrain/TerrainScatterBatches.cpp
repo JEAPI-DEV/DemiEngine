@@ -111,6 +111,7 @@ syncTerrainScatterBatches(World &world, WorldCommandBuffer &commands,
   const std::string prefix =
       std::string(ownerId) + "/__scatter/" + std::string(view.paletteId) + "/";
   std::unordered_map<std::string_view, WorldTransform3D> previous;
+  previous.reserve(view.placements.size());
   std::vector<std::string> oldBatches;
   for (const auto &entity : world.entities) {
     if (!entity.hasComponent<TerrainScatterBatch>() ||
@@ -130,6 +131,18 @@ syncTerrainScatterBatches(World &world, WorldCommandBuffer &commands,
   std::map<std::string, Entity> batches;
   std::unordered_map<std::string, WorldTransform3D> current;
   current.reserve(view.placements.size());
+  const auto *terrain = owner->component<Terrain3DComponent>();
+  std::unordered_set<std::string_view> excludedIds;
+  excludedIds.reserve(view.exclusions.size());
+  for (const auto &id : view.exclusions) {
+    excludedIds.insert(id);
+  }
+  if (terrain) {
+    excludedIds.reserve(excludedIds.size() + terrain->scatterExclusions.size());
+    for (const auto &id : terrain->scatterExclusions) {
+      excludedIds.insert(id);
+    }
+  }
   struct BatchPart {
     MeshInstances3DComponent *instances = nullptr;
     WorldTransform3D transform;
@@ -183,7 +196,6 @@ syncTerrainScatterBatches(World &world, WorldCommandBuffer &commands,
   // through the group map; only invariant source/part setup is reused.
   BatchGroup *group = nullptr;
   std::string_view lastRule, lastModel, lastPrefab;
-  const auto *terrain = owner->component<Terrain3DComponent>();
   for (std::size_t index = 0; index < view.placements.size(); ++index) {
     if ((index & 255U) == 0 && stop.stop_requested()) {
       return {};
@@ -205,11 +217,7 @@ syncTerrainScatterBatches(World &world, WorldCommandBuffer &commands,
     const auto placementId =
         terrainScatterInstanceId(ownerId, view.paletteId, placement.ruleId,
                                  placement.candidateX, placement.candidateZ);
-    if (std::ranges::find(view.exclusions, placementId) !=
-            view.exclusions.end() ||
-        (terrain &&
-         std::ranges::find(terrain->scatterExclusions, placementId) !=
-             terrain->scatterExclusions.end())) {
+    if (excludedIds.contains(placementId)) {
       continue;
     }
     result.handled[index] = 1;

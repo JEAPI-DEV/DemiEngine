@@ -126,6 +126,23 @@ prepareTerrainCell(std::vector<TerrainScatterPlacement> &placements,
   }
   (void)commands.flush(staging);
   auto cell = std::make_shared<PreparedTerrainCell>();
+  auto foliageHierarchy = std::make_shared<TerrainFoliageHierarchy>();
+  std::vector<TerrainFoliageInstance> foliageInstances;
+  foliageInstances.reserve(placements.size());
+  for (const auto &placement : placements) {
+    if (placement.collision != TerrainCollisionPolicy::None) {
+      continue;
+    }
+    const auto prototype = static_cast<std::uint32_t>(
+        std::hash<std::string_view>{}(placement.model.empty()
+                                          ? placement.prefab
+                                          : placement.model));
+    foliageInstances.push_back({.position = placement.position,
+                                .radius = std::max(placement.scale, 1.0F),
+                                .prototype = prototype});
+  }
+  foliageHierarchy->rebuild(foliageInstances);
+  cell->foliageHierarchy = std::move(foliageHierarchy);
   for (auto &entity : staging.entities) {
     if (entity.hasComponent<TerrainScatterBatch>()) {
       cell->batches.push_back(std::move(entity));

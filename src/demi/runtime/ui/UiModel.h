@@ -13,6 +13,10 @@
 
 namespace demi::runtime::ui {
 
+struct UiPresentationNode;
+[[nodiscard]] std::vector<UiPresentationNode>
+buildUiPresentation(const struct UiDocument &document);
+
 struct Insets {
   float left = 0.0F;
   float top = 0.0F;
@@ -127,6 +131,12 @@ struct UiNodeHandle {
   auto operator<=>(const UiNodeHandle &) const = default;
 };
 
+struct UiPresentationCacheEntry {
+  std::size_t nodeIndex = 0;
+  int effectiveLayer = 0;
+  bool visible = false;
+};
+
 struct UiStyle {
   Color color{1.0F, 1.0F, 1.0F, 1.0F};
   Color backgroundColor{};
@@ -169,14 +179,21 @@ struct UiDocument {
 
   // Geometry is derived from node layout/visibility and viewport inputs.
   // Mutation owners invalidate it; geometry consumers resolve it on demand.
-  void invalidateLayout() { layoutDirty_ = true; }
+  void invalidateLayout() {
+    layoutDirty_ = true;
+    presentationDirty_ = true;
+  }
   [[nodiscard]] std::uint64_t layoutRevision() const { return layoutRevision_; }
 
 private:
   friend class UiLayoutEngine;
+  friend std::vector<UiPresentationNode>
+  buildUiPresentation(const UiDocument &document);
   mutable bool layoutDirty_ = true;
   mutable Vec2 layoutViewport_{};
   mutable std::uint64_t layoutRevision_ = 0;
+  mutable bool presentationDirty_ = true;
+  mutable std::vector<UiPresentationCacheEntry> presentationCache_;
 
 };
 

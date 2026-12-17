@@ -734,6 +734,10 @@ target_link_libraries(demi-entity-collection-tests PRIVATE demi-core)
   target_link_libraries(demi-terrain-vegetation-world-tests PRIVATE demi-runtime-lib)
   add_executable(demi-terrain-vegetation-residency-tests tests/terrain_vegetation_residency_tests.cpp)
   target_link_libraries(demi-terrain-vegetation-residency-tests PRIVATE demi-core)
+
+  add_executable(demi-terrain-foliage-hierarchy-tests
+    tests/terrain_foliage_hierarchy_tests.cpp)
+  target_link_libraries(demi-terrain-foliage-hierarchy-tests PRIVATE demi-runtime-lib)
   add_executable(demi-terrain-scatter-tests tests/terrain_scatter_tests.cpp)
   add_executable(demi-terrain-region-asset-tests tests/terrain_region_asset_tests.cpp)
   target_link_libraries(demi-terrain-region-asset-tests PRIVATE demi-core)

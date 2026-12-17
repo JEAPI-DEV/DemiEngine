@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <deque>
 #include <exception>
@@ -42,6 +43,14 @@ private:
 
 class JobSystem {
 public:
+  struct Statistics {
+    std::size_t submitted = 0;
+    std::size_t completed = 0;
+    std::size_t active = 0;
+    std::size_t queued = 0;
+    std::size_t peakQueued = 0;
+    std::size_t peakActive = 0;
+  };
   // Leaves one hardware thread for the main/render thread by default.
   explicit JobSystem(std::size_t workerCount = defaultWorkerCount());
   ~JobSystem();
@@ -53,6 +62,7 @@ public:
   void shutdown();
 
   [[nodiscard]] std::size_t workerCount() const { return workers_.size(); }
+  [[nodiscard]] Statistics statistics() const noexcept;
   [[nodiscard]] static std::size_t defaultWorkerCount();
 
   // Divides an indexed range into bounded chunks. The caller participates in
@@ -128,12 +138,18 @@ private:
   };
 
   void workerLoop();
-  static void run(WorkItem item);
+  void run(WorkItem item, bool workerExecution);
 
   std::mutex mutex_;
   std::condition_variable available_;
   std::deque<WorkItem> queue_;
   std::vector<std::thread> workers_;
+  std::atomic<std::size_t> submitted_{0};
+  std::atomic<std::size_t> completed_{0};
+  std::atomic<std::size_t> active_{0};
+  std::atomic<std::size_t> queued_{0};
+  std::atomic<std::size_t> peakQueued_{0};
+  std::atomic<std::size_t> peakActive_{0};
   bool stopping_ = false;
 };
 

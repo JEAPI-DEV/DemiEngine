@@ -59,8 +59,15 @@ JobHandle JobSystem::submit(std::function<void()> job) {
       queue_.push_back(std::move(item));
   }
   if (runInline) {
-    run(std::move(item));
+    run(std::move(item), false);
     return JobHandle{std::move(state)};
+  }
+  submitted_.fetch_add(1, std::memory_order_relaxed);
+  const auto queued = queued_.fetch_add(1, std::memory_order_relaxed) + 1;
+  auto peak = peakQueued_.load(std::memory_order_relaxed);
+  while (queued > peak &&
+         !peakQueued_.compare_exchange_weak(peak, queued,
+                                             std::memory_order_relaxed)) {
   }
   available_.notify_one();
   return JobHandle{std::move(state)};
@@ -94,11 +101,24 @@ void JobSystem::workerLoop() {
       item = std::move(queue_.front());
       queue_.pop_front();
     }
-    run(std::move(item));
+    queued_.fetch_sub(1, std::memory_order_relaxed);
+    run(std::move(item), true);
   }
 }
 
-void JobSystem::run(WorkItem item) {
+void JobSystem::run(WorkItem item, const bool workerExecution) {
+  // The counters deliberately surround the complete callable. This measures
+  // useful worker occupancy, including time spent waiting on an external
+  // resource, so admission policy can distinguish throughput from contention.
+  // The inline path is excluded because it is already frame-thread work.
+  if (workerExecution) {
+    const auto active = active_.fetch_add(1, std::memory_order_relaxed) + 1;
+    auto peak = peakActive_.load(std::memory_order_relaxed);
+    while (active > peak &&
+           !peakActive_.compare_exchange_weak(peak, active,
+                                               std::memory_order_relaxed)) {
+    }
+  }
   try {
     item.job();
   } catch (...) {
@@ -110,6 +130,19 @@ void JobSystem::run(WorkItem item) {
     item.state->done = true;
   }
   item.state->completed.notify_all();
+  if (workerExecution) {
+    active_.fetch_sub(1, std::memory_order_relaxed);
+    completed_.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
+JobSystem::Statistics JobSystem::statistics() const noexcept {
+  return {.submitted = submitted_.load(std::memory_order_relaxed),
+          .completed = completed_.load(std::memory_order_relaxed),
+          .active = active_.load(std::memory_order_relaxed),
+          .queued = queued_.load(std::memory_order_relaxed),
+          .peakQueued = peakQueued_.load(std::memory_order_relaxed),
+          .peakActive = peakActive_.load(std::memory_order_relaxed)};
 }
 
 } // namespace demi::runtime
