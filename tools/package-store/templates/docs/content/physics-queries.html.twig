@@ -34,6 +34,7 @@ end
 local touching_ids = Q2.overlap_circle(4, 0, 1.5)          -- array of entity IDs
 local shard_hits   = Q2.overlap_circle_all(4, 0, 1.5)      -- array of hit tables
 local box_occupied = Q2.overlap_box(0, 0, 2, 2)            -- boolean
+local exact_box = Q2.overlap_box(0, 0, 2, 2, nil, 0)       -- no resting-separation tolerance
 
 local touching = Q2.has_contact("player")
 local points   = Q2.contacts("player")</code></pre>
@@ -41,14 +42,15 @@ local points   = Q2.contacts("player")</code></pre>
   <thead><tr><th>Call</th><th>Arguments</th><th>Returns</th></tr></thead>
   <tbody>
     <tr><td><code>raycast</code></td><td>origin <code>x, y</code>, direction <code>dir_x, dir_y</code>, <code>distance</code>, then optional <code>layer</code> and <code>ignored_entity_id</code></td><td>One hit table, or <code>nil</code> when the ray hits nothing.</td></tr>
-    <tr><td><code>overlap_box</code></td><td>center <code>x, y</code>, size <code>width, height</code>, optional <code>ignored_entity_id</code></td><td><code>true</code> when anything overlaps the box, otherwise <code>false</code>.</td></tr>
+    <tr><td><code>overlap_box</code></td><td>center <code>x, y</code>, size <code>width, height</code>, optional <code>ignored_entity_id</code>, <code>distance_tolerance</code></td><td><code>true</code> when anything overlaps the box, otherwise <code>false</code>.</td></tr>
     <tr><td><code>overlap_circle</code></td><td>center <code>x, y</code>, <code>radius</code>, optional <code>layer</code> and <code>ignored_entity_id</code></td><td>Array of overlapping <strong>entity IDs</strong> (empty when none).</td></tr>
-    <tr><td><code>overlap_box_all</code></td><td>center <code>x, y</code>, size <code>width, height</code>, optional <code>layer</code> and <code>ignored_entity_id</code></td><td>Array of hit tables. Empty when nothing is found — never <code>nil</code>.</td></tr>
+    <tr><td><code>overlap_box_all</code></td><td>center <code>x, y</code>, size <code>width, height</code>, optional <code>layer</code>, <code>ignored_entity_id</code> and <code>distance_tolerance</code></td><td>Array of hit tables. Empty when nothing is found — never <code>nil</code>.</td></tr>
     <tr><td><code>overlap_circle_all</code></td><td>Same optional arguments as <code>overlap_circle</code></td><td>Array of hit tables.</td></tr>
     <tr><td><code>contacts</code></td><td>one entity id</td><td>Array of that entity’s current contacts (with phase <code>enter/stay/exit</code>), empty when apart.</td></tr>
     <tr><td><code>has_contact</code></td><td>one entity id, optional filter table (<code>layer</code>, normal ranges, <code>include_triggers</code>)</td><td><code>true</code> when the entity currently touches a matching collider.</td></tr>
   </tbody>
 </table>
+<p>Both 2D box-overlap calls accept an optional final <code>distance_tolerance</code> in world units. The default <code>0.06</code> includes the small resting separation useful for ground probes. Pass <code>0</code> for exact native shape overlap, for example when rejecting collision-blocked actions without also rejecting parallel motion at a wall. Native Box2D shape skin still applies. Tolerance must be finite and nonnegative; invalid values raise an error. Existing calls keep their default behavior. Neither this setting nor overlap queries change simulation collision resolution.</p>
 <p>Optional <code>layer</code> narrows a query to one <a href="{{ path('docs_page', {slug: 'physics-layers'}) }}">physics layer</a>; optional <code>ignored_entity_id</code> skips one entity (the caster itself, usually).</p>
 
 <h3>2D hit fields</h3>

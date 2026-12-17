@@ -26,6 +26,7 @@ enum class Orientation { Unspecified, Portrait, Landscape };
 
 class ApplicationServices {
 public:
+  void setStorageRoot(std::filesystem::path root);
   void configureStorage(const std::string &applicationName,
                         const std::filesystem::path &projectDirectory);
   void updateDisplay(int width, int height, float logicalDpi,
@@ -81,6 +82,7 @@ private:
   unsigned lifecycleGeneration_ = 0;
   std::vector<ApplicationLifecycleEvent> lifecycleEvents_;
   std::filesystem::path userDataPath_;
+  std::filesystem::path storageRoot_;
   std::filesystem::path cachePath_;
   mutable std::string clipboardFallback_;
   std::function<std::string()> clipboardReader_;

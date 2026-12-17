@@ -1,5 +1,6 @@
 #include "demi/runtime/scripting/LuaScriptHostInternal.h"
 #include "demi/runtime/scripting/LuaServiceModules.h"
+#include "demi/runtime/scripting/bindings/LuaNeuralBindings.h"
 #include "demi/runtime/scripting/LuaSharedMap.h"
 #include "demi/runtime/scripting/LuaWorkerServices.h"
 
@@ -14,6 +15,7 @@
 #include "demi/runtime/scripting/bindings/LuaTlsBindings.h"
 #include "demi/runtime/scripting/bindings/animation/LuaAnimationBindings.h"
 #include "demi/runtime/scripting/bindings/assets/LuaAssetsBindings.h"
+#include "demi/runtime/scripting/bindings/components/LuaCamera2DBindings.h"
 #include "demi/runtime/scripting/bindings/components/LuaCamera3DBindings.h"
 #include "demi/runtime/scripting/bindings/components/LuaCharacterController3DBindings.h"
 #include "demi/runtime/scripting/bindings/components/LuaDestruction3DBindings.h"
@@ -34,8 +36,8 @@
 #include "demi/runtime/scripting/bindings/media/LuaCutsceneBindings.h"
 #include "demi/runtime/scripting/bindings/media/LuaVideoBindings.h"
 #include "demi/runtime/scripting/bindings/mesh/LuaMeshConstructionBindings.h"
-#include "demi/runtime/scripting/bindings/navigation/LuaNavigationBindings.h"
 #include "demi/runtime/scripting/bindings/navigation/LuaFog2DBindings.h"
+#include "demi/runtime/scripting/bindings/navigation/LuaNavigationBindings.h"
 #include "demi/runtime/scripting/bindings/persistence/LuaSaveBindings.h"
 #include "demi/runtime/scripting/bindings/scene/LuaPrefabBindings.h"
 #include "demi/runtime/scripting/bindings/terrain/LuaTerrainWaterBindings.h"
@@ -79,6 +81,7 @@ void installBindingModules(LuaScriptHost &host, lua_State *state) {
   const LuaMeshDeformationBindingModule meshDeformation;
   const LuaCharacterController3DBindingModule characterController3D;
   const LuaCamera3DBindingModule camera3D;
+  const LuaCamera2DBindingModule camera2D;
   const LuaSprite2DBindingModule sprite2D;
   const LuaPhysics2DBindingModule physics2D;
   const LuaPhysics3DBindingModule physics3D;
@@ -100,6 +103,7 @@ void installBindingModules(LuaScriptHost &host, lua_State *state) {
   const LuaVectorMathBindingModule vectorMath;
   const LuaAnimationBindingModule animation;
   const LuaAssetsBindingModule assets;
+  const LuaNeuralBindingModule neural;
   const LuaNavigationBindingModule navigation;
   const LuaFog2DBindingModule fog2D;
   const LuaTilemap2DBindingModule tilemap2D;
@@ -117,6 +121,7 @@ void installBindingModules(LuaScriptHost &host, lua_State *state) {
                                        &meshDeformation,
                                        &characterController3D,
                                        &camera3D,
+                                       &camera2D,
                                        &sprite2D,
                                        &physics2D,
                                        &physics3D,
@@ -137,6 +142,7 @@ void installBindingModules(LuaScriptHost &host, lua_State *state) {
                                        &vectorMath,
                                        &animation,
                                        &assets,
+                                       &neural,
                                        &navigation,
                                        &fog2D,
                                        &tilemap2D,

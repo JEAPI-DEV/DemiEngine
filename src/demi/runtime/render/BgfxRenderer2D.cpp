@@ -58,6 +58,13 @@ bool BgfxRenderer2D::initialize(std::string &error) {
   return true;
 }
 
+void BgfxRenderer2D::resetVisualSimulation() {
+  animationTime_ = 0.0F;
+  deltaSeconds_ = 0.0F;
+  particles_->system.clear();
+  fog_->clear();
+}
+
 void BgfxRenderer2D::shutdown() {
   frameOpen_ = false;
   particles_->system.clear();
@@ -285,7 +292,8 @@ void BgfxRenderer2D::setExternalTexture(std::string id,
 }
 
 bool BgfxRenderer2D::drawWorld(const World &world,
-                               const bool forceColliderDebug) {
+                               const bool forceColliderDebug,
+                               const WorldRenderOptions2D options) {
   if (!frameOpen_)
     return false;
   TilemapCanvasRenderer tilemapRenderer(canvas_, textures_, tilemaps_);
@@ -299,8 +307,9 @@ bool BgfxRenderer2D::drawWorld(const World &world,
                             viewportHeight_, animationTime_) ||
       !isoRenderer.draw(world, camera_, cameraPosition_, viewportWidth_,
                         viewportHeight_) ||
-      !colliderRenderer.draw(world, camera_, cameraPosition_, viewportWidth_,
-                             viewportHeight_, forceColliderDebug) ||
+      (options.debugOverlays &&
+       !colliderRenderer.draw(world, camera_, cameraPosition_, viewportWidth_,
+                              viewportHeight_, forceColliderDebug)) ||
       !spriteRenderer.draw(world, camera_, cameraPosition_, viewportWidth_,
                            viewportHeight_, animationTime_,
                            physicsInterpolationAlpha_))
@@ -309,9 +318,12 @@ bool BgfxRenderer2D::drawWorld(const World &world,
   const auto particleData = particles_->system.renderData();
   return particleRenderer.draw(particleData, camera_, cameraPosition_,
                                viewportWidth_, viewportHeight_) &&
-         fog_->draw(canvas_, world.fog2D, camera_, cameraPosition_, viewportWidth_, viewportHeight_) &&
-         debugRenderer.drawWorld(world, camera_, cameraPosition_,
-                                 viewportWidth_, viewportHeight_);
+         (!options.respectFog ||
+          fog_->draw(canvas_, world.fog2D, camera_, cameraPosition_,
+                     viewportWidth_, viewportHeight_)) &&
+         (!options.debugOverlays ||
+          debugRenderer.drawWorld(world, camera_, cameraPosition_,
+                                  viewportWidth_, viewportHeight_));
 }
 
 bool BgfxRenderer2D::drawNavigation(const navigation::NavigationGrid2D &grid) {

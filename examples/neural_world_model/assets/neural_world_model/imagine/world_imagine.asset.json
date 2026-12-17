@@ -1,0 +1,11 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "id": "asset://neural_world_model/imagine",
+  "importer": "onnx",
+  "importer_version": 1,
+  "settings": {},
+  "source": "world_imagine.onnx",
+  "source_hash": "fnv1a64:41ef6e78eb0362ad",
+  "type": "NeuralModel"
+}

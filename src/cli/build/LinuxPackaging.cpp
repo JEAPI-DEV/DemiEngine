@@ -1,8 +1,10 @@
 #include "cli/build/LinuxPackaging.h"
+#include "cli/build/LinuxNeuralRuntime.h"
 #include "cli/build/PackageContentAudit.h"
 
 #include "demi/assets/AssetHash.h"
 #include "demi/assets/AssetRegistry.h"
+#include "demi/assets/NeuralModelAsset.h"
 #include "demi/core/Version.h"
 #include "demi/runtime/scene/ProjectBuildSettings.h"
 
@@ -87,6 +89,7 @@ bool writeLauncher(const LinuxPackageRequest &request,
   launcher << "#!/usr/bin/env sh\n"
               "set -eu\n"
               "DIR=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\n"
+              "export LD_LIBRARY_PATH=\"$DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\"\n"
               "exec \"$DIR/bin/"
            << executableName << "\" " << (request.server ? "serve" : "run")
            << " --project \"$DIR/project/demi.project.json\" \"$@\"\n";
@@ -192,6 +195,7 @@ bool writeReport(const LinuxPackageRequest &request,
                  const runtime::ProjectBuildSettings &settings,
                  const std::filesystem::path &runtime,
                  const PackagedContentAudit &packagedContent,
+                 const nlohmann::json &neuralLibraries,
                  Diagnostics &diagnostics) {
   const auto runtimeHash = assets::hashFile(runtime);
   const auto projectHash = assets::hashFile(request.projectFile);
@@ -213,7 +217,8 @@ bool writeReport(const LinuxPackageRequest &request,
       {"runtime_hash", *runtimeHash},
       {"project_hash", *projectHash},
       {"cook_manifest_hash", *cookHash},
-      {"shared_library_policy", "system"},
+      {"shared_library_policy", "bundled_neural_runtime_system_platform"},
+      {"neural_libraries", neuralLibraries},
       {"writable_paths", {"XDG_DATA_HOME", "XDG_CACHE_HOME"}},
       {"content_counts",
        [&packagedContent] {
@@ -275,11 +280,33 @@ Diagnostics stageLinuxPackage(const LinuxPackageRequest &request) {
       !writeLauncher(request, settings.executableName, diagnostics))
     return diagnostics;
   const std::string icon = stageIcon(request, settings, diagnostics);
+  nlohmann::json neuralLibraries;
+  try {
+    const auto registry = loadAssetRegistry(request.projectFile.parent_path());
+    const bool needsNeuralGpu = std::ranges::any_of(
+        registry.assets, [](const AssetManifest &asset) {
+          if (asset.type != "NeuralModel") {
+            return false;
+          }
+          const auto settings = nlohmann::json::parse(
+              asset.settingsJson.empty() ? "{}" : asset.settingsJson);
+          return assets::parseNeuralModelSettings(settings).provider != "cpu";
+        });
+    neuralLibraries = stageNeuralRuntime(
+        configuredNeuralRuntimeRoots(), request.stagingDirectory,
+        request.stagingDirectory / "share/doc" / settings.executableName,
+        needsNeuralGpu);
+  } catch (const std::exception &failure) {
+    add(diagnostics, "BUILD_NEURAL_RUNTIME_STAGE_FAILED", failure.what(),
+        request.stagingDirectory);
+    return diagnostics;
+  }
   if (hasErrors(diagnostics) ||
       !writeDesktopEntry(request, settings, icon, diagnostics) ||
       !writeNotices(request, settings, diagnostics) ||
       !writeReport(request, settings, runtime,
                    auditPackagedProject(request.stagingDirectory / "project"),
+                   neuralLibraries,
                    diagnostics))
     return diagnostics;
   return diagnostics;

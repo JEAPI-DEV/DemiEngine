@@ -2,6 +2,24 @@
 
 ## Current architectural work
 
+The experimental neural foundation is qualified on Linux/NVIDIA: ONNX Runtime owns
+tensor execution; model assets use existing import/load/cook paths, Lua owns
+NPC scheduling, and an optional Gymnasium bridge advances real native episodes.
+GPU choice is fixed at model load with explicit CPU-fallback diagnostics.
+Network architecture, optimizer and training settings now live in project Lua
+via `demi.neural.design`; `demi learn` launches a generic PyTorch/SB3 compute
+backend. The navigation task uses training-only demonstrations plus PPO and is
+behaviorally evaluated, rather than treating successful export as learned skill.
+Qualification and remaining scope are recorded in
+[neural learning integration](docs/neural-learning-integration.md).
+The subsequent phase adds sb3-contrib RecurrentPPO, explicit per-NPC actor state,
+TorchRL RSSM world-model training and dynamic-batch exports. Memory recall and
+state/reward forecasts are qualified; continuation calibration and complete
+Dreamer planning remain unresolved. Native scaling and 64-NPC runtime evidence
+are recorded in [the neural scaling report](docs/neural-scaling-benchmark.md).
+The same episode boundary has a Jolt 3D state regression; visual capture is
+currently 2D. No conversational NPC or general RPG intelligence is claimed.
+
 The RmlUi migration was reverted at the user's request. Keep the existing JSON
 HUD authoring, visual HUD editor, event annotations and localization workflow.
 Do not resume that replacement without an explicit new decision. Independent

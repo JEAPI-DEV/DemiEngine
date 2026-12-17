@@ -7,6 +7,12 @@ target_compile_features(demi-destruction PUBLIC cxx_std_20)
 target_link_libraries(demi-destruction PRIVATE demi-blast-lowlevel)
 
 set(DEMI_RUNTIME_COMMON_SOURCES
+  src/demi/runtime/scripting/LuaNeuralDesign.cpp
+  src/demi/runtime/scripting/bindings/LuaNeuralBindings.cpp
+  src/demi/runtime/neural/NeuralService.cpp
+  src/demi/runtime/neural/ModelAssetLoader.cpp
+  src/demi/runtime/scripting/LuaScriptHostModuleCalls.cpp
+  src/demi/runtime/scripting/bindings/components/LuaCamera2DBindings.cpp
   src/demi/runtime/visibility/VisibilityQueries2D.cpp
   src/demi/runtime/scripting/LuaScriptHostVisibilityServices.cpp
   src/demi/runtime/scripting/bindings/navigation/LuaFog2DBindings.cpp
@@ -182,7 +188,7 @@ set(DEMI_RUNTIME_COMMON_SOURCES
 
 function(configure_demi_runtime target with_renderer)
   add_library(${target} STATIC ${DEMI_RUNTIME_COMMON_SOURCES} ${ARGN})
-  target_link_libraries(${target} PUBLIC demi-core PRIVATE demi-destruction)
+  target_link_libraries(${target} PUBLIC demi-core PRIVATE demi-destruction demi-onnxruntime)
   target_include_directories(${target} PUBLIC src
     "${DEMI_RENDER_GENERATED_INCLUDE_DIR}")
   target_compile_features(${target} PUBLIC cxx_std_20)
@@ -243,6 +249,7 @@ function(configure_demi_runtime target with_renderer)
 endfunction()
 
 configure_demi_runtime(demi-runtime-lib TRUE
+  src/demi/runtime/app/CameraObservationHost2D.cpp
   src/demi/runtime/app/BgfxAppContext.cpp
   src/demi/runtime/app/Bgfx2DAppHost.cpp
   src/demi/runtime/app/Bgfx3DAppHost.cpp

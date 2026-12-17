@@ -7,6 +7,7 @@
 #include "demi/assets/DataAssetContent.h"
 #include "demi/assets/DataDocument.h"
 #include "demi/assets/ModelLodGenerator.h"
+#include "demi/assets/NeuralModelAsset.h"
 #include "demi/assets/RenderAsset.h"
 #include "demi/filesystem/AtomicTextFile.h"
 
@@ -225,6 +226,17 @@ AssetImportResult importAsset(const AssetImportRequest &request) {
   }
   const std::string importedType =
       request.type.empty() ? descriptor->assetTypes.front() : request.type;
+  if (importedType == "NeuralModel") {
+    try {
+      (void)inspectNeuralModelAsset(request.source, nlohmann::json::object());
+    } catch (const std::exception &error) {
+      result.diagnostics.push_back({.severity = Severity::Error,
+                                    .code = "NEURAL_MODEL_INVALID",
+                                    .message = error.what(),
+                                    .path = request.source.string()});
+      return result;
+    }
+  }
   const std::string contentType = request.dataContentType.value_or("data");
   std::vector<std::string> dataDependencies;
   if (importedType == "DataAsset") {
@@ -509,6 +521,10 @@ Diagnostics reimportAsset(const std::filesystem::path &manifestPath) {
   }
   try {
     const auto settings = nlohmann::json::parse(manifest->settingsJson);
+    if (manifest->type == "NeuralModel") {
+      (void)inspectNeuralModelAsset(manifest->sourcePath, settings);
+    }
+
     if (manifest->type == "Model3D" && settings.contains("model_lods")) {
       const auto recipeDiagnostics =
           validateModelLodSettings(settings, manifestPath);

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 #include <variant>
 
 namespace demi::runtime {
@@ -60,6 +61,13 @@ b2AABB radialBounds(Vec2 origin, float radius) {
   b2AABB bounds;
   circleShape(radius).ComputeAABB(&bounds, at(origin), 0);
   return bounds;
+}
+
+void validateOverlapDistanceTolerance(float distanceTolerance) {
+  if (!std::isfinite(distanceTolerance) || distanceTolerance < 0.0F) {
+    throw std::invalid_argument(
+        "Box overlap distance tolerance must be finite and nonnegative");
+  }
 }
 
 b2PolygonShape boxShape(Vec2 size) {
@@ -230,19 +238,22 @@ raycastShapes(const NativeQueryShapes2D &candidates, Vec2 origin,
 } // namespace
 
 bool overlapBox(const World &world, Vec2 center, Vec2 size,
-                const std::string &ignoredEntityId) {
+                const std::string &ignoredEntityId, float distanceTolerance) {
+  validateOverlapDistanceTolerance(distanceTolerance);
   // Ground probes intentionally tolerate the small resting separation of the
   // solver.
   return !overlapShapes(NativeQueryShapes2D(world, {}, ignoredEntityId),
-                        boxShape(size), center, 0.06F, false)
+                        boxShape(size), center, distanceTolerance, false)
               .empty();
 }
 
 std::vector<PhysicsQueryHit2D>
 overlapBoxAll(const World &world, Vec2 center, Vec2 size,
-              const std::string &layer, const std::string &ignoredEntityId) {
+              const std::string &layer, const std::string &ignoredEntityId,
+              float distanceTolerance) {
+  validateOverlapDistanceTolerance(distanceTolerance);
   return overlapShapes(NativeQueryShapes2D(world, layer, ignoredEntityId),
-                       boxShape(size), center, 0.06F);
+                       boxShape(size), center, distanceTolerance);
 }
 
 std::vector<PhysicsQueryHit2D>

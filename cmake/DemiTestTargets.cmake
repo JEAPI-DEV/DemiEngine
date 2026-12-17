@@ -945,3 +945,34 @@ target_link_libraries(demi-opaque-instance-plan-tests PRIVATE demi-render3d-bgfx
 
 add_executable(demi-model-lod-generation-tests tests/model_lod_generation_tests.cpp)
 target_link_libraries(demi-model-lod-generation-tests PRIVATE demi-core)
+
+add_executable(demi-neural-inference-tests tests/neural_inference_tests.cpp)
+target_link_libraries(demi-neural-inference-tests PRIVATE demi-runtime-lib)
+add_executable(demi-camera-observation2d-tests tests/camera_observation2d_tests.cpp)
+target_link_libraries(demi-camera-observation2d-tests PRIVATE demi-runtime-lib)
+add_executable(demi-episode-environment-tests tests/episode_environment_tests.cpp)
+target_link_libraries(demi-episode-environment-tests PRIVATE demi-learning)
+add_executable(demi-lua-camera2d-tests tests/lua_camera2d_tests.cpp)
+target_link_libraries(demi-lua-camera2d-tests PRIVATE demi-runtime-lib)
+
+target_compile_definitions(demi-episode-environment-tests PRIVATE DEMI_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_executable(demi-lua-neural-tests tests/lua_neural_tests.cpp)
+target_link_libraries(demi-lua-neural-tests PRIVATE demi-runtime-lib)
+foreach(neural_target IN ITEMS demi-neural-inference-tests demi-camera-observation2d-tests
+    demi-episode-environment-tests demi-lua-camera2d-tests demi-lua-neural-tests)
+  if(MSVC)
+    target_compile_options(${neural_target} PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(${neural_target} PRIVATE -UNDEBUG)
+  endif()
+endforeach()
+
+add_executable(demi-linux-neural-runtime-tests tests/linux_neural_runtime_tests.cpp)
+target_link_libraries(demi-linux-neural-runtime-tests PRIVATE demi-cli-support)
+
+add_executable(demi-neural-asset-tests tests/neural_asset_tests.cpp)
+target_link_libraries(demi-neural-asset-tests PRIVATE demi-core)
+
+# Manual hardware benchmark: deliberately excluded from deterministic CTest gates.
+add_executable(demi-neural-scaling-benchmark tests/neural_scaling_benchmark.cpp)
+target_link_libraries(demi-neural-scaling-benchmark PRIVATE demi-runtime-lib)

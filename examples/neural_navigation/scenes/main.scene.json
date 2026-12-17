@@ -1,0 +1,525 @@
+{
+  "format_version": 1,
+  "id": "scene://neural_navigation/main",
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "Transform2D": {},
+        "Camera2D": {
+          "orthographic_size": 5,
+          "clear_color": [
+            0.04,
+            0.06,
+            0.09,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "components": {
+        "Transform2D": {
+          "position": [
+            3,
+            3
+          ]
+        },
+        "Sprite": {
+          "size": [
+            0.65,
+            0.65
+          ],
+          "color": [
+            0.2,
+            1,
+            0.35,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "player",
+      "components": {
+        "Transform2D": {
+          "position": [
+            -3,
+            -3
+          ]
+        },
+        "Sprite": {
+          "size": [
+            0.45,
+            0.45
+          ],
+          "color": [
+            0.2,
+            0.5,
+            1,
+            1
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "dynamic",
+          "gravity_scale": 0,
+          "lock_rotation": true
+        },
+        "BoxCollider2D": {
+          "size": [
+            0.45,
+            0.45
+          ]
+        },
+        "LuaScript": {
+          "module": "script://scripts/navigation/actor.lua"
+        }
+      }
+    },
+    {
+      "id": "north",
+      "components": {
+        "Transform2D": {
+          "position": [
+            0,
+            4.4
+          ]
+        },
+        "Sprite": {
+          "size": [
+            9,
+            0.3
+          ],
+          "color": [
+            0.7,
+            0.35,
+            0.15,
+            1
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 0,
+          "lock_rotation": true
+        },
+        "BoxCollider2D": {
+          "size": [
+            9,
+            0.3
+          ]
+        }
+      }
+    },
+    {
+      "id": "south",
+      "components": {
+        "Transform2D": {
+          "position": [
+            0,
+            -4.4
+          ]
+        },
+        "Sprite": {
+          "size": [
+            9,
+            0.3
+          ],
+          "color": [
+            0.7,
+            0.35,
+            0.15,
+            1
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 0,
+          "lock_rotation": true
+        },
+        "BoxCollider2D": {
+          "size": [
+            9,
+            0.3
+          ]
+        }
+      }
+    },
+    {
+      "id": "east",
+      "components": {
+        "Transform2D": {
+          "position": [
+            4.4,
+            0
+          ]
+        },
+        "Sprite": {
+          "size": [
+            0.3,
+            9
+          ],
+          "color": [
+            0.7,
+            0.35,
+            0.15,
+            1
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 0,
+          "lock_rotation": true
+        },
+        "BoxCollider2D": {
+          "size": [
+            0.3,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "id": "west",
+      "components": {
+        "Transform2D": {
+          "position": [
+            -4.4,
+            0
+          ]
+        },
+        "Sprite": {
+          "size": [
+            0.3,
+            9
+          ],
+          "color": [
+            0.7,
+            0.35,
+            0.15,
+            1
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 0,
+          "lock_rotation": true
+        },
+        "BoxCollider2D": {
+          "size": [
+            0.3,
+            9
+          ]
+        }
+      }
+    },
+    {
+      "id": "navigation_walls",
+      "components": {
+        "Transform2D": {}
+      },
+      "children": [
+        {
+          "id": "map_wall_01",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_02",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_03",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_04",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_05",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_06",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_07",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_08",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_09",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        },
+        {
+          "id": "map_wall_10",
+          "enabled": false,
+          "components": {
+            "Transform2D": {},
+            "Sprite": {
+              "size": [
+                0.78,
+                0.78
+              ],
+              "color": [
+                0.7,
+                0.35,
+                0.15,
+                1
+              ]
+            },
+            "Rigidbody2D": {
+              "body_type": "static",
+              "gravity_scale": 0,
+              "lock_rotation": true
+            },
+            "BoxCollider2D": {
+              "size": [
+                0.78,
+                0.78
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

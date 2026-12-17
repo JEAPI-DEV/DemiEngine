@@ -1,6 +1,6 @@
 #include "demi/assets/AssetRegistry.h"
-#include "demi/assets/FontAssetSettings.h"
 #include "demi/assets/ColliderShapeAsset.h"
+#include "demi/assets/FontAssetSettings.h"
 #include "demi/filesystem/ProjectPaths.h"
 
 #include "demi/assets/AssetHash.h"
@@ -10,6 +10,7 @@
 #include "demi/assets/GeneratedAtlasCooker.h"
 #include "demi/assets/ModelImportProfile.h"
 #include "demi/assets/ModelLodGenerator.h"
+#include "demi/assets/NeuralModelAsset.h"
 #include "demi/assets/PackageContent.h"
 #include "demi/assets/RenderAsset.h"
 #include "demi/assets/TerrainAsset.h"
@@ -18,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -550,6 +552,29 @@ Diagnostics validateAssetRegistry(const AssetRegistry &registry) {
                              .message = "Unsupported texture wrap setting.",
                              .path = asset.manifestPath.string(),
                              .suggestion = "Use repeat, clamp, or mirror."});
+    if (asset.type == "NeuralModel") {
+      try {
+        auto extension = asset.sourcePath.extension().string();
+        std::ranges::transform(
+            extension, extension.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (asset.sourcePaths.size() != 1 ||
+            asset.sourcePaths.front() != asset.sourcePath ||
+            extension != ".onnx") {
+          throw std::invalid_argument(
+              "NeuralModel requires one embedded .onnx source file.");
+        }
+        (void)assets::inspectNeuralModelAsset(
+            asset.sourcePath, nlohmann::json::parse(asset.settingsJson.empty()
+                                                        ? "{}"
+                                                        : asset.settingsJson));
+      } catch (const std::exception &error) {
+        diagnostics.push_back({.severity = Severity::Error,
+                               .code = "NEURAL_MODEL_INVALID",
+                               .message = error.what(),
+                               .path = asset.manifestPath.string()});
+      }
+    }
     if (asset.type == "Material") {
       if (const auto material =
               assets::loadMaterialAsset(asset.sourcePath, &diagnostics)) {

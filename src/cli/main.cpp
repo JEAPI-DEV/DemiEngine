@@ -4,6 +4,7 @@
 #include "cli/CommandLine.h"
 #include "cli/CookCommands.h"
 #include "cli/HudCommands.h"
+#include "cli/LearningCommands.h"
 #include "cli/LuaStubExport.h"
 #include "cli/RuntimeCommands.h"
 #include "cli/SceneCompositionCommands.h"
@@ -471,6 +472,10 @@ int main(int argc, char **argv) {
       [&] { return demi::cli::runCookCommand(args, std::cout, std::cerr); });
   add("save", "Inspect saves", [&] { return runSave(args); });
   add("script", "Check Lua syntax", [&] { return runScript(args); });
+  add("learn", "Inspect, train and export project-owned neural models", [&] {
+    return demi::cli::runLearningCommand(args, sourceRoot(),
+        resolveSelfExecutable(argv[0]), std::cout, std::cerr);
+  });
   add("lua-stubs", "Export Lua language-server metadata",
       [&] { return runLuaStubs(args); });
   add("test", "Run smoke or desktop/Android end-to-end tests", [&] {

@@ -92,7 +92,9 @@ int main() {
   assert(fs::is_regular_file(bundle / "build-report.json"));
   const auto report = readJson(bundle / "build-report.json");
   assert(report["application_id"] == "dev.example.build_fixture");
-  assert(report["shared_library_policy"] == "system");
+  assert(report["shared_library_policy"] == "bundled_neural_runtime_system_platform");
+  assert(fs::is_regular_file(bundle / "lib/libonnxruntime.so.1"));
+  assert(!report["neural_libraries"].empty());
   assert(readJson(cooked / "cook.manifest.json") ==
          readJson(bundle / "project/cook.manifest.json"));
 

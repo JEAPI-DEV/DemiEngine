@@ -1,5 +1,29 @@
 # Third-party notices
 
+## ONNX Runtime 1.23.2
+
+Neural model execution uses Microsoft's ONNX Runtime under the MIT license:
+https://github.com/microsoft/onnxruntime/tree/v1.23.2.
+Copyright (c) Microsoft Corporation. Linux packaging includes the SDK's complete
+`LICENSE` and `ThirdPartyNotices.txt` alongside the bundled native libraries.
+Additional GPU redistributables retain their distribution-specific licenses;
+their notices are staged separately when those libraries are included.
+
+## Optional Python learning tools
+
+The developer-only Python bridge uses pybind11 (BSD-3-Clause), Gymnasium (MIT),
+NumPy (BSD-3-Clause), PyTorch (BSD-3-Clause), Stable-Baselines3 (MIT) and ONNX
+(Apache-2.0). These tools are not copied into player packages. Their distributions
+retain their complete license files; pybind11 also supplies the license for its
+compiled header-based bridge. Version requirements are recorded under
+`tools/learning/`.
+
+Recurrent training additionally uses sb3-contrib 2.7.1 (MIT). World-model training
+uses TorchRL 0.10.1 and TensorDict 0.10.0, whose distributed LICENSE files are MIT,
+copyright Meta Platforms, Inc. and affiliates. These remain developer-only
+dependencies; their complete license and notice files stay with the installed
+distributions.
+
 ## FastNoiseLite 1.1.1
 
 Terrain noise uses FastNoiseLite, pinned to commit

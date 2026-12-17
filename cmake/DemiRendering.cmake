@@ -512,6 +512,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 add_library(demi-render2d-bgfx STATIC
+  src/demi/runtime/render/CameraObservation2D.cpp
   src/demi/runtime/render/bgfx2d/FogCanvasRenderer.cpp
   src/demi/runtime/render/BgfxRenderer2D.cpp
   src/demi/runtime/render/MaterialLibrary.cpp

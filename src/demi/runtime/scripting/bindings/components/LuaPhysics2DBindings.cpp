@@ -64,9 +64,11 @@ void LuaPhysics2DBindingModule::install(LuaScriptHost &host,
   sol::table physics = sol::state_view(state).create_named_table("Physics2D");
   physics.set_function("overlap_box",
                        [&host](float x, float y, float width, float height,
-                               sol::optional<std::string> ignored) {
-                         return host.physicsOverlapBox(x, y, width, height,
-                                                       ignored.value_or(""));
+                               sol::optional<std::string> ignored,
+                               sol::optional<float> distanceTolerance) {
+                         return host.physicsOverlapBox(
+                             x, y, width, height, ignored.value_or(""),
+                             distanceTolerance.value_or(0.06F));
                        });
   physics.set_function(
       "overlap_circle",
@@ -79,11 +81,12 @@ void LuaPhysics2DBindingModule::install(LuaScriptHost &host,
       "overlap_box_all",
       [state, &host](float x, float y, float width, float height,
                      sol::optional<std::string> layer,
-                     sol::optional<std::string> ignored) {
-        return queryHitsTable(state,
-                              host.physicsOverlapBoxAll(x, y, width, height,
-                                                        layer.value_or(""),
-                                                        ignored.value_or("")));
+                     sol::optional<std::string> ignored,
+                     sol::optional<float> distanceTolerance) {
+        return queryHitsTable(
+            state, host.physicsOverlapBoxAll(
+                       x, y, width, height, layer.value_or(""),
+                       ignored.value_or(""), distanceTolerance.value_or(0.06F)));
       });
   physics.set_function(
       "overlap_circle_all", [state, &host](float x, float y, float radius,

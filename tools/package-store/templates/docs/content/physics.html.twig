@@ -110,10 +110,11 @@ end
 local overlaps = Q2.overlap_circle_all(x, y, radius)  -- array of hits, may be empty
 for _, h in ipairs(overlaps) do print(h.entity_id) end
 
-local one = Q2.overlap_box(x, y, hx, hy)       -- first hit or nil
+local occupied = Q2.overlap_box(x, y, width, height)  -- boolean, resting tolerance
+local exact = Q2.overlap_box(x, y, width, height, nil, 0) -- exact native overlap
 local touching = Q2.has_contact(a, b)          -- boolean
 local points = Q2.contacts(a, b)               -- contact-point array</code></pre>
-<p>A missed raycast returns <code>nil</code> — always guard before reading <code>hit.*</code>. Overlap queries return arrays so you can process every candidate; they are empty, not <code>nil</code>, when nothing is found.</p>
+<p>A missed raycast returns <code>nil</code> — always guard before reading <code>hit.*</code>. <code>overlap_box</code> returns a boolean; bulk overlap queries return arrays, empty when nothing is found. Box overlaps accept an optional final finite, nonnegative distance tolerance: <code>0.06</code> by default for resting ground probes, or <code>0</code> for exact native shape overlap. See <a href="{{ path('docs_page', {slug: 'physics-queries'}) }}">physics queries</a> for the complete signatures.</p>
 <pre><code>local Q3 = require("demi.physics.query3d")
 
 local hit3 = Q3.raycast(ox, oy, oz, dx, dy, dz, max_distance)

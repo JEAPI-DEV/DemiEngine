@@ -75,6 +75,7 @@ add_library(demi-core STATIC
   src/demi/runtime/geometry/MeshImpact3D.cpp
   src/demi/capabilities/CapabilityManifest.cpp
   src/demi/capabilities/PlatformCapabilities.cpp
+  src/demi/assets/NeuralModelAsset.cpp
   src/demi/assets/AssetRegistry.cpp
   src/demi/assets/FontAssetSettings.cpp
   src/demi/assets/AssetHash.cpp
@@ -203,7 +204,7 @@ target_include_directories(demi-core PRIVATE
   "${bgfx_SOURCE_DIR}/bgfx/3rdparty/stb")
 
 target_compile_features(demi-core PUBLIC cxx_std_20)
-target_link_libraries(demi-core PRIVATE demi-fastnoise demi-mesh-simplification)
+target_link_libraries(demi-core PRIVATE demi-fastnoise demi-mesh-simplification demi-neural-model)
 target_link_libraries(demi-core PUBLIC EnTT::EnTT demi-terrain-water nlohmann_json::nlohmann_json box2d
   utf8proc harfbuzz freetype SheenBidi::SheenBidi mbedcrypto bimg_decode bimg
   yaml-cpp::yaml-cpp)

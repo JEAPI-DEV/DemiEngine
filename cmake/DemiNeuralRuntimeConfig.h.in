@@ -1,0 +1,6 @@
+#pragma once
+
+namespace demi::build {
+inline constexpr char NeuralRuntimeRoot[] = R"demi(@demi_ort_root@)demi";
+inline constexpr char NeuralGpuRuntimeRoots[] = R"demi(@DEMI_NEURAL_GPU_LIBRARY_DIRS@)demi";
+}

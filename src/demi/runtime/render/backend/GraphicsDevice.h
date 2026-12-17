@@ -37,6 +37,8 @@ struct GraphicsDeviceConfig {
   bool vsync = true;
   bool debug = false;
   bool profile = false;
+  // A real GPU context without a native presentation surface. Never Noop.
+  bool offscreen = false;
 };
 
 class GraphicsDevice {

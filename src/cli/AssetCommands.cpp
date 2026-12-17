@@ -10,6 +10,7 @@
 #include "demi/assets/ModelImportProfile.h"
 #include "demi/assets/ModelInspector.h"
 #include "demi/assets/ModelLodGenerator.h"
+#include "demi/assets/NeuralModelAsset.h"
 #include "demi/assets/SceneBudget3D.h"
 #include "demi/runtime/scene/composition/PrefabResolver.h"
 
@@ -358,6 +359,28 @@ int runAssetCommand(const std::vector<std::string> &args, std::ostream &output,
     return ExitValidationFailure;
   }
   if (command == "inspect") {
+    if (manifest->type == "NeuralModel") {
+      try {
+        const auto report = assets::inspectNeuralModelAsset(
+            manifest->sourcePath,
+            nlohmann::json::parse(manifest->settingsJson.empty()
+                                      ? "{}"
+                                      : manifest->settingsJson));
+        if (format == "json") {
+          output << nlohmann::json{{"report", report},
+                                   {"diagnostics", nlohmann::json::array()}}
+                        .dump(2)
+                 << '\n';
+        } else {
+          output << "neural model: " << manifest->id << '\n'
+                 << report.dump(2) << '\n';
+        }
+        return ExitSuccess;
+      } catch (const std::exception &issue) {
+        error << issue.what() << '\n';
+        return ExitValidationFailure;
+      }
+    }
     if (manifest->type == "Collider3D" &&
         manifest->importer == "collider-shape") {
       std::string issue;

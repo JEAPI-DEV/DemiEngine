@@ -107,6 +107,8 @@ struct TextureCreateInfo {
   // Array data is layer-major; each layer contains its complete mip chain.
   std::uint16_t layers = 1;
   bool blitDestination = false;
+  // CPU readback staging only: not a render target or sampled texture.
+  bool readback = false;
   // Imported samplers may choose axes and filter stages independently.
   std::optional<TextureWrap> wrapV;
   std::optional<TextureFilter> minFilter;
@@ -159,6 +161,20 @@ struct RenderTargetHandles {
   int msaaSamples = 1;
 };
 
+enum class TextureReadbackStatus { Pending, Ready, Cancelled };
+
+// Destination storage is retained by the native context through completion or
+// shutdown, even if the requesting resource owner or caller is destroyed.
+// Read pixels only after Ready; pending storage must not be accessed/resized.
+struct TextureReadback {
+  std::uint16_t width = 0;
+  std::uint16_t height = 0;
+  std::uint32_t readyFrame = 0;
+  std::uint64_t contextSerial = 0;
+  TextureReadbackStatus status = TextureReadbackStatus::Pending;
+  std::vector<std::byte> pixels;
+};
+
 struct BufferSlice {
   BufferHandle handle;
   std::uint32_t first = 0;
@@ -173,6 +189,7 @@ struct RenderDeviceLimits {
   bool supportsInstancing = false;
   std::uint32_t maxTextureLayers = 1;
   bool supportsTextureBlit = false;
+  bool supportsTextureReadback = false;
   std::uint32_t maxFrameBufferAttachments = 1;
   // The backend shader path can query the actual allocated MSAA sample count.
   bool supportsMultisampleCountQuery = false;
@@ -203,6 +220,11 @@ public:
   updateTexture(TextureHandle, const TextureUpdateInfo &, std::string &error) {
     error = "This graphics resource backend cannot update textures.";
     return false;
+  }
+  [[nodiscard]] virtual std::shared_ptr<TextureReadback>
+  readTexture(TextureHandle, std::string &error) {
+    error = "This graphics resource backend cannot read textures.";
+    return {};
   }
   [[nodiscard]] virtual SamplerHandle createSampler(std::string_view name,
                                                     std::string &error) = 0;

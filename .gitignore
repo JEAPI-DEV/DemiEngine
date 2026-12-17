@@ -50,3 +50,6 @@ examples/souls_boss_arena/assets/animation/*
 /tools/package-store/impressum.json
 
 todo-features.md
+
+# Local neural-training developer environment; never shipped with games.
+/tools/learning/.venv/

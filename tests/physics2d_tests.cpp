@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 
 #include <box2d/box2d.h>
 
@@ -261,6 +263,39 @@ int main() {
     std::cerr << "Expected top contact to bounce upward; velocity.y="
               << player->component<Rigidbody2DComponent>()->velocity.y << ".\n";
     return 1;
+  }
+
+  World separatedQueryWorld;
+  auto separatedBox = makePlatform();
+  separatedBox.component<BoxCollider2DComponent>()->size = {1, 1};
+  separatedQueryWorld.entities.push_back(std::move(separatedBox));
+  const Vec2 nearCenter{1.05F, 0};
+  const Vec2 querySize{1, 1};
+  if (!overlapBox(separatedQueryWorld, nearCenter, querySize) ||
+      overlapBox(separatedQueryWorld, nearCenter, querySize, {}, 0.0F) ||
+      overlapBoxAll(separatedQueryWorld, nearCenter, querySize).size() != 1 ||
+      !overlapBoxAll(separatedQueryWorld, nearCenter, querySize, {}, {}, 0.0F).empty()) {
+    std::cerr << "Box queries did not distinguish resting tolerance from exact separation.\n";
+    return 1;
+  }
+  for (const auto tolerance : {-1.0F, std::numeric_limits<float>::infinity(),
+                                std::numeric_limits<float>::quiet_NaN()}) {
+    bool singleRejected = false;
+    bool bulkRejected = false;
+    try {
+      static_cast<void>(overlapBox(separatedQueryWorld, nearCenter, querySize, {}, tolerance));
+    } catch (const std::invalid_argument &) {
+      singleRejected = true;
+    }
+    try {
+      static_cast<void>(overlapBoxAll(separatedQueryWorld, nearCenter, querySize, {}, {}, tolerance));
+    } catch (const std::invalid_argument &) {
+      bulkRejected = true;
+    }
+    if (!singleRejected || !bulkRejected) {
+      std::cerr << "Box queries accepted a negative or non-finite distance tolerance.\n";
+      return 1;
+    }
   }
 
   if (!demi::runtime::overlapBox(

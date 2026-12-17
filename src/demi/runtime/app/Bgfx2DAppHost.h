@@ -18,6 +18,7 @@ class AssetResourceLoader;
 namespace demi::runtime::render {
 class GpuResources;
 class RenderCommands;
+struct CameraObservationOperation2D;
 } // namespace demi::runtime::render
 
 namespace demi::runtime {
@@ -74,12 +75,22 @@ public:
                                  const navigation::NavigationGrid2D *navigation,
                                  std::string &error,
                                  float physicsInterpolationAlpha = 1.0F);
+  // Set after simulation and before renderFrame, so queued captures label the
+  // world actually submitted rather than their earlier Lua request time.
+  void setObservationTick(std::uint64_t tick) { observationTick_ = tick; }
+  // Queues one world-only camera pass on this host's existing GPU context.
+  // The caller retains the result through renderer reload/shutdown failures.
+  [[nodiscard]] std::shared_ptr<render::CameraObservationOperation2D>
+  requestCameraObservation(std::string cameraEntityId, std::uint16_t width,
+                           std::uint16_t height, std::uint64_t fixedTick,
+                           std::string &error);
   [[nodiscard]] std::string_view rendererName() const;
 
 private:
   BgfxAppContext context_;
   class RendererOwner;
   std::unique_ptr<RendererOwner> renderer_;
+  std::uint64_t observationTick_ = 0;
 };
 
 } // namespace demi::runtime

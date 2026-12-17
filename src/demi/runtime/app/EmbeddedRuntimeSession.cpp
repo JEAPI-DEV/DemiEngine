@@ -1,5 +1,5 @@
-#include "demi/runtime/terrain/RegionalTerrainSystem.h"
 #include "demi/runtime/app/EmbeddedRuntimeSession.h"
+#include "demi/runtime/terrain/RegionalTerrainSystem.h"
 
 #include "demi/assets/AssetRegistry.h"
 #include "demi/assets/TerrainAsset.h"
@@ -7,9 +7,9 @@
 #include "demi/runtime/animation/AnimationCollision2DSystem.h"
 #include "demi/runtime/animation/AnimationStateMachineSystem.h"
 #include "demi/runtime/animation/SpriteAnimationSystem.h"
+#include "demi/runtime/assets/HeadlessVisualAssetLoader.h"
 #include "demi/runtime/assets/RuntimeAssetBootstrap.h"
 #include "demi/runtime/assets/RuntimeAssetService.h"
-#include "demi/runtime/assets/HeadlessVisualAssetLoader.h"
 #include "demi/runtime/audio/AudioSceneSystem.h"
 #include "demi/runtime/audio/AudioSystem.h"
 #include "demi/runtime/camera/Camera2DSystem.h"
@@ -59,7 +59,8 @@ public:
   InputState input;
   ui::BufferedUiAccessibilityBridge accessibilityBridge;
   ui::UiAccessibilityBridgeController accessibility{accessibilityBridge};
-  // Shared with terrain scatter, so editor Play uses the same pool the game does.
+  // Shared with terrain scatter, so editor Play uses the same pool the game
+  // does.
   RuntimePrefabService prefabs;
   RegionalTerrainSystem regionStreaming;
   // Borrowed services must outlive the Lua host, including failed startup.
@@ -91,7 +92,9 @@ void EmbeddedRuntimeSession::setHostServices(EmbeddedRuntimeHostServices service
 }
 
 bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
-                                   std::string &error, const std::string &sceneId) {
+                                   std::string &error,
+                                   const std::string &sceneId,
+                                   const EmbeddedRuntimeStartOptions &options) {
   error.clear();
   if (state_ != nullptr) {
     error = "An embedded runtime session is already active.";
@@ -117,6 +120,10 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
     loaded->world=std::move(*selected);
   }
   state->loaded = std::move(*loaded);
+  if (options.randomSeed) {
+    state->loaded.project.simulation.randomSeed = *options.randomSeed;
+  }
+  state->lua.applicationServices().setStorageRoot(options.storageRoot);
   state->assetRegistry =
       loadAssetRegistry(state->loaded.project.projectDirectory);
   if (hasErrors(state->assetRegistry.diagnostics)) {
@@ -125,7 +132,7 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
     return false;
   }
   generateTilemapColliders(state->loaded.world, state->assetRegistry);
-  state->audioInitialized = state->audio.initialize();
+  state->audioInitialized = options.audioEnabled && state->audio.initialize();
   state->media.loadVideoAssets(state->assetRegistry);
   if (state->network.available() && !state->network.initialize()) {
     error = "The embedded runtime network service could not initialize.";
@@ -200,6 +207,9 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
   }
   if (prepared.hasResidentGroup)
     state->lua.adoptActiveSceneAssetGroup(state->loaded.world.activeSceneId);
+  if (options.beforeStart && !options.beforeStart(state->lua, error)) {
+    return false;
+  }
   state->lua.start();
   state->lua.appendRuntimeLog({.severity = RuntimeLogSeverity::Info,
                                .channel = "runtime",
@@ -454,6 +464,18 @@ float EmbeddedRuntimeSession::interpolationAlpha() const {
 
 std::uint64_t EmbeddedRuntimeSession::fixedTickCount() const {
   return state_ == nullptr ? 0 : state_->fixedTicks;
+}
+
+bool EmbeddedRuntimeSession::callModule(const std::string &module,
+                                        const std::string &function,
+                                        const nlohmann::json &arguments,
+                                        nlohmann::json &result,
+                                        std::string &error) {
+  if (state_ == nullptr || !state_->running) {
+    error = "No embedded runtime session is running.";
+    return false;
+  }
+  return state_->lua.callModule(module, function, arguments, result, error);
 }
 
 RuntimeDebugSnapshot EmbeddedRuntimeSession::debugSnapshot() const {

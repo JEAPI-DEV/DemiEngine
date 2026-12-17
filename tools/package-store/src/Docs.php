@@ -78,6 +78,7 @@ final class Docs
             ]],
         ]],
         ['id' => 'systems', 'title' => 'Game systems', 'pages' => [
+            ['slug' => 'neural-models', 'title' => 'Neural models & learning', 'summary' => 'Named ONNX tensors, asynchronous inference, camera observations and real-engine training.'],
             ['slug' => 'gameplay-2d', 'title' => '2D & isometric', 'summary' => 'Sprites, animation, tilemaps, cameras, isometric grids, and render order.', 'children' => [
                 ['slug' => 'sprites-and-animation', 'title' => 'Sprites & animation', 'summary' => 'Sprite fields, sheets, clips, and frame events.'],
                 ['slug' => 'tilemaps', 'title' => 'Tilemaps', 'summary' => 'Tile data, layers, collision, and objects.'],

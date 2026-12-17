@@ -158,9 +158,20 @@ float androidLogicalDpi() {
 
 } // namespace
 
+void ApplicationServices::setStorageRoot(std::filesystem::path root) {
+  storageRoot_ = std::move(root);
+}
+
 void ApplicationServices::configureStorage(
     const std::string &applicationName,
     const std::filesystem::path &projectDirectory) {
+  if (!storageRoot_.empty()) {
+    userDataPath_ = storageRoot_ / "data";
+    cachePath_ = storageRoot_ / "cache";
+    std::filesystem::create_directories(userDataPath_);
+    std::filesystem::create_directories(cachePath_);
+    return;
+  }
   const std::string folder = safeName(applicationName);
 #if defined(__ANDROID__)
   userDataPath_ = androidPath("getDemiDataPath") / folder;

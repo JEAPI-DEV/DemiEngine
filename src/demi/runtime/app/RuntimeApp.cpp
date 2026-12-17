@@ -800,6 +800,13 @@ int runProject(const RuntimeOptions &options) {
     }
     for (const std::string &diagnostic : renderDiagnostics)
       std::cerr << "2D asset load failed: " << diagnostic << '\n';
+    luaHost.setCameraCaptureHandler(
+        [&appHost](const std::string &id, std::uint16_t width,
+                   std::uint16_t height, std::uint64_t tick,
+                   std::string &captureError) {
+          return appHost.requestCameraObservation(id, width, height, tick,
+                                                  captureError);
+        });
     runtimeAssets.registerLoader(appHost.createAssetLoader(assetRegistry));
     StartupPresentation startup(loaded.project.name);
     if (!prepareStartupAssets([&](const auto &progress) {
@@ -995,6 +1002,7 @@ int runProject(const RuntimeOptions &options) {
       std::string renderError;
       {
         ProfileScope renderScope("Render.frame");
+        appHost.setObservationTick(luaHost.fixedTickCount());
         if (!appHost.renderFrame(
                 loaded.world, camera != nullptr ? *camera : fallbackCamera2D,
                 activeCameraPosition(loaded.world), dt, navigation, renderError,

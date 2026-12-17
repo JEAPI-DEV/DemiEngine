@@ -1,0 +1,27 @@
+{
+  "format_version": 1,
+  "id": "scene://episode/main",
+  "entities": [
+    {
+      "id": "actor",
+      "components": {
+        "Transform2D": {},
+        "Rigidbody2D": {"body_type": "dynamic", "gravity_scale": 0},
+        "BoxCollider2D": {},
+        "Sprite": {"size": [1, 1], "color": [1, 0, 0, 1]},
+        "LuaScript": {"module": "script://scripts/actor.lua"}
+      }
+    },
+    {"id": "camera", "components": {"Transform2D": {}, "Camera2D": {}}},
+    {
+      "id": "runtime_wall",
+      "enabled": false,
+      "components": {
+        "Transform2D": {"position": [2, 0]},
+        "Sprite": {"size": [0.6, 0.6], "color": [0, 0, 1, 1]},
+        "Rigidbody2D": {"body_type": "static", "gravity_scale": 0},
+        "BoxCollider2D": {"size": [0.6, 0.6]}
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+#include "demi/runtime/render/backend/BgfxFrameSerial.h"
 #include "demi/runtime/render/backend/BgfxResourceLookup.h"
 #include "demi/runtime/render/backend/BgfxVertexLayout.h"
 #include "demi/runtime/render/backend/GpuResources.h"
@@ -549,6 +550,9 @@ std::uint64_t textureFlags(const TextureCreateInfo &info) {
   if (info.blitDestination) {
     flags |= BGFX_TEXTURE_BLIT_DST;
   }
+  if (info.readback) {
+    flags |= BGFX_TEXTURE_READ_BACK;
+  }
   if (info.srgb) {
     flags |= BGFX_TEXTURE_SRGB;
   }
@@ -595,6 +599,7 @@ struct TextureRecord {
   unsigned bytesPerPixel = 0;
   std::uint16_t layers = 1;
   bool mipmaps = false;
+  bool readback = false;
 };
 
 unsigned texturePixelBytes(TextureFormat format) {
@@ -642,6 +647,9 @@ public:
             .maxTextureLayers = caps->limits.maxTextureLayers,
             .supportsTextureBlit =
                 (caps->supported & BGFX_CAPS_TEXTURE_BLIT) != 0,
+            .supportsTextureReadback =
+                bgfx::getRendererType() != bgfx::RendererType::Noop &&
+                (caps->supported & BGFX_CAPS_TEXTURE_READ_BACK) != 0,
             .maxFrameBufferAttachments = caps->limits.maxFBAttachments,
             .supportsMultisampleCountQuery =
                 bgfx::getRendererType() == bgfx::RendererType::Vulkan};
@@ -698,6 +706,14 @@ public:
               "target.";
       return {};
     }
+    if (info.readback &&
+        (!limits().supportsTextureReadback || !info.blitDestination ||
+         info.renderTarget || !info.data.empty() || info.generateMipmaps ||
+         info.layers != 1 || info.format != TextureFormat::RGBA8)) {
+      error = "Readback requires a supported, single-layer RGBA8 blit staging "
+              "texture.";
+      return {};
+    }
     if (info.srgb && info.format != TextureFormat::RGBA8) {
       error = "sRGB texture sampling requires RGBA8 color storage.";
       return {};
@@ -738,11 +754,32 @@ public:
     }
     if (!info.debugName.empty())
       bgfx::setName(texture, info.debugName.c_str());
-    return textures_.insert({texture.idx, info.width, info.height,
-                             info.renderTarget || !info.data.empty()
-                                 ? 0U
-                                 : texturePixelBytes(info.format),
-                             info.layers, info.generateMipmaps});
+    return textures_.insert(
+        {texture.idx, info.width, info.height,
+         info.renderTarget || info.readback || !info.data.empty()
+             ? 0U
+             : texturePixelBytes(info.format),
+         info.layers, info.generateMipmaps, info.readback});
+  }
+
+  std::shared_ptr<TextureReadback> readTexture(TextureHandle handle,
+                                               std::string &error) override {
+    const auto *record = textures_.find(handle);
+    if (!bgfxSubmissionContextActive() || !record || !record->readback ||
+        !limits().supportsTextureReadback) {
+      error = "Texture is not a live CPU readback staging resource.";
+      return {};
+    }
+    auto readback = std::make_shared<TextureReadback>();
+    readback->width = record->width;
+    readback->height = record->height;
+    readback->contextSerial = bgfxContextSerial();
+    readback->pixels.resize(std::size_t(record->width) * record->height * 4);
+    readback->readyFrame = bgfx::readTexture(bgfx::TextureHandle{record->index},
+                                             readback->pixels.data());
+    retainBgfxReadback(readback);
+    error.clear();
+    return readback;
   }
 
   bool updateTexture(const TextureHandle handle, const TextureUpdateInfo &info,
@@ -1144,8 +1181,9 @@ public:
     native.reserve(attachments.size());
     for (const auto handle : attachments) {
       const auto *texture = textures_.find(handle);
-      if (texture == nullptr) {
-        error = "Framebuffer references an unavailable texture: " + debugName;
+      if (texture == nullptr || texture->readback) {
+        error = "Framebuffer references an unavailable or readback texture: " +
+                debugName;
         return {};
       }
       native.emplace_back();

@@ -16,7 +16,7 @@
     },
     "type": {
       "type": "string",
-      "enum": ["Texture2D", "TextureAtlas2D", "SpriteMetadata2D", "Font2D", "FontAtlas2D", "Model3D", "Collider3D", "Terrain", "AudioClip", "VideoClip", "DataAsset", "DataSchema", "NetworkContract", "Material", "Shader", "RenderTarget", "Tilemap2D", "Icon2D", "SvgTexture2D", "GifAnimation2D"]
+      "enum": ["Texture2D", "TextureAtlas2D", "SpriteMetadata2D", "Font2D", "FontAtlas2D", "Model3D", "Collider3D", "Terrain", "AudioClip", "VideoClip", "DataAsset", "DataSchema", "NetworkContract", "NeuralModel", "Material", "Shader", "RenderTarget", "Tilemap2D", "Icon2D", "SvgTexture2D", "GifAnimation2D"]
     },
     "source": {
       "type": "string"
@@ -101,5 +101,16 @@
         }
       }
     }
-  }
+  },
+  "allOf": [{
+    "if": {"properties": {"type": {"const": "NeuralModel"}}, "required": ["type"]},
+    "then": {"properties": {"settings": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string", "enum": ["auto", "cpu", "cuda", "migraphx", "openvino"]},
+        "device_id": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "allow_cpu_fallback": {"type": "boolean"}
+      }
+    }}}
+  }]
 }

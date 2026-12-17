@@ -1,4 +1,5 @@
 #include "demi/runtime/scripting/LuaServiceModules.h"
+#include "demi/runtime/scripting/LuaNeuralDesign.h"
 extern "C" {
 #include <lauxlib.h>
 #include <lua.h>
@@ -12,9 +13,12 @@ constexpr LuaServiceModule serviceModules[] = {
     {"Animation", "demi.animation"},
     {"Application", "demi.application"},
     {"Assets", "demi.assets"},
+    {"Neural", "demi.neural"},
+    {"NeuralDesign", "demi.neural.design"},
     {"Audio", "demi.audio"},
     {"AudioSource", "demi.audio.source"},
     {"Camera3D", "demi.camera3d"},
+    {"Camera2D", "demi.camera2d"},
     {"CharacterController3D", "demi.physics.character_controller3d"},
     {"Crypto", "demi.network.crypto"},
     {"Cutscene", "demi.cutscene"},
@@ -79,6 +83,7 @@ std::string luaServiceModuleName(std::string_view service) {
                               std::string(service));
 }
 void publishLuaServiceModules(lua_State *state) {
+  installLuaNeuralDesign(state);
   lua_newtable(state);
   const int services = lua_gettop(state);
   luaL_getsubtable(state, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);

@@ -31,6 +31,11 @@ configure_file("${CMAKE_SOURCE_DIR}/cmake/BuildVersion.h.in"
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+option(DEMI_BUILD_LEARNING "Build the optional Python/Gymnasium developer bridge" OFF)
+if(DEMI_BUILD_LEARNING)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 include(DemiPerformanceDebug)
 include(DemiDependencies)
 
@@ -38,11 +43,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(DemiNeural)
 include(DemiComponentModel)
 include(DemiCore)
 include(DemiRendering)
 include(DemiRuntime)
 include(DemiApplications)
+include(DemiLearning)
 
 option(DEMI_BUILD_3D_FEASIBILITY "Build opt-in CPU Blast/Jolt probes" OFF)
 if(DEMI_BUILD_3D_FEASIBILITY)

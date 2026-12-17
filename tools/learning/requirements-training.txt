@@ -1,0 +1,10 @@
+# Install the CUDA, ROCm or CPU variant of this PyTorch version first.
+# The base-version pin accepts local build suffixes and keeps TorchRL compatible.
+# This extra retains the bridge's Gymnasium/NumPy requirements.
+torch==2.9.1
+stable-baselines3==2.7.1
+sb3-contrib==2.7.1
+torchrl==0.10.1
+tensordict==0.10.0
+onnx==1.19.1
+onnxruntime==1.23.2

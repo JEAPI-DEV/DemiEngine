@@ -76,8 +76,11 @@ setRigidbodyEnabled(World &world, const std::string &entityId, bool enabled);
                                      Vec2 target, float fixedDt);
 [[nodiscard]] std::optional<Vec2>
 moveAndSlideKinematic(World &world, const std::string &entityId, Vec2 motion);
+// Finite nonnegative separation in world units. The default supports ground
+// probes; zero requests exact native overlap (including Box2D shape skin).
 [[nodiscard]] bool overlapBox(const World &world, Vec2 center, Vec2 size,
-                              const std::string &ignoredEntityId = {});
+                              const std::string &ignoredEntityId = {},
+                              float distanceTolerance = 0.06F);
 [[nodiscard]] std::vector<std::string>
 overlapCircle(const World &world, Vec2 center, float radius,
               const std::string &layer = {},
@@ -85,7 +88,8 @@ overlapCircle(const World &world, Vec2 center, float radius,
 [[nodiscard]] std::vector<PhysicsQueryHit2D>
 overlapBoxAll(const World &world, Vec2 center, Vec2 size,
               const std::string &layer = {},
-              const std::string &ignoredEntityId = {});
+              const std::string &ignoredEntityId = {},
+              float distanceTolerance = 0.06F);
 [[nodiscard]] std::vector<PhysicsQueryHit2D>
 overlapCircleAll(const World &world, Vec2 center, float radius,
                  const std::string &layer = {},

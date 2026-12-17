@@ -1,4 +1,5 @@
 #pragma once
+#include "demi/runtime/neural/NeuralService.h"
 #include "demi/runtime/destruction/DestructionWorld3D.h"
 #include "demi/runtime/geometry/MeshImpact3D.h"
 
@@ -34,6 +35,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -49,6 +51,9 @@ class MediaSystem;
 class NetworkSystem;
 class RuntimeAssetService;
 namespace platform { class ProjectFileWatcher; }
+namespace render {
+struct CameraObservationOperation2D;
+}
 
 class LuaScriptHost {
 public:
@@ -84,8 +89,17 @@ public:
   void setMediaSystem(MediaSystem *media);
   void setNetworkSystem(NetworkSystem *network);
   void setRuntimeAssetService(RuntimeAssetService *assets);
+  [[nodiscard]] neural::NeuralService &neuralService();
   void adoptActiveSceneAssetGroup(std::string sceneId);
   [[nodiscard]] RuntimeAssetService *runtimeAssetService() const;
+  using CameraCaptureHandler =
+      std::function<std::shared_ptr<render::CameraObservationOperation2D>(
+          const std::string &, std::uint16_t, std::uint16_t, std::uint64_t,
+          std::string &)>;
+  void setCameraCaptureHandler(CameraCaptureHandler handler);
+  [[nodiscard]] std::shared_ptr<render::CameraObservationOperation2D>
+  captureCamera2D(const std::string &entityId, std::uint16_t width,
+                  std::uint16_t height, std::string &error);
   void setAssetRegistry(const demi::AssetRegistry *assets);
   [[nodiscard]] const NetworkContract *networkContract() const;
   [[nodiscard]] DataAssetStore &dataAssetStore();
@@ -302,14 +316,16 @@ public:
   moveAndSlideKinematic(const std::string &entityId, float x, float y);
   [[nodiscard]] bool
   physicsOverlapBox(float x, float y, float width, float height,
-                    const std::string &ignoredEntityId) const;
+                    const std::string &ignoredEntityId,
+                    float distanceTolerance = 0.06F) const;
   [[nodiscard]] std::vector<std::string>
   physicsOverlapCircle(float x, float y, float radius, const std::string &layer,
                        const std::string &ignoredEntityId) const;
   [[nodiscard]] std::vector<PhysicsQueryHit2D>
   physicsOverlapBoxAll(float x, float y, float width, float height,
                        const std::string &layer,
-                       const std::string &ignoredEntityId) const;
+                       const std::string &ignoredEntityId,
+                       float distanceTolerance = 0.06F) const;
   [[nodiscard]] std::vector<PhysicsQueryHit2D>
   physicsOverlapCircleAll(float x, float y, float radius,
                           const std::string &layer,
@@ -622,6 +638,7 @@ public:
   [[nodiscard]] double gameTime() const;
   [[nodiscard]] double fixedTime() const;
   [[nodiscard]] std::uint64_t frameCount() const;
+  [[nodiscard]] std::uint64_t fixedTickCount() const { return fixedTickCount_; }
   void setApplicationFocused(bool focused);
   [[nodiscard]] bool applicationFocused() const;
   void setApplicationMinimized(bool minimized);
@@ -644,6 +661,11 @@ public:
   checkScriptSyntax(const std::filesystem::path &path);
   [[nodiscard]] std::vector<std::string> publicLuaApi() const;
   [[nodiscard]] ConsoleResult executeConsole(std::string_view command);
+  [[nodiscard]] bool callModule(const std::string &module,
+                                const std::string &function,
+                                const nlohmann::json &arguments,
+                                nlohmann::json &result, std::string &error,
+                                bool optionalFunction = false);
   [[nodiscard]] std::vector<RuntimeLogEntry> runtimeLogs() const {
     return runtimeLog_.entries();
   }
@@ -744,6 +766,8 @@ private:
   MediaSystem *media_ = nullptr;
   NetworkSystem *network_ = nullptr;
   RuntimeAssetService *runtimeAssets_ = nullptr;
+  std::shared_ptr<neural::NeuralService> neuralService_ =
+      std::make_shared<neural::NeuralService>();
   std::filesystem::path projectDirectory_;
   int viewportWidth_ = 1;
   int viewportHeight_ = 1;
@@ -763,6 +787,10 @@ private:
   double gameTime_ = 0.0;
   double fixedTime_ = 0.0;
   std::uint64_t frameCount_ = 0;
+  std::uint64_t fixedTickCount_ = 0;
+  CameraCaptureHandler cameraCaptureHandler_;
+  std::vector<std::weak_ptr<render::CameraObservationOperation2D>>
+      cameraCaptureOperations_;
   bool applicationFocused_ = true;
   bool applicationMinimized_ = false;
   bool applicationSuspended_ = false;

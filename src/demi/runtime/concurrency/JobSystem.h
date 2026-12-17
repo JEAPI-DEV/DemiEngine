@@ -14,9 +14,11 @@
 
 namespace demi::runtime {
 
-// A small, engine-owned worker pool for CPU-only work. Jobs must not call Lua,
-// mutate the World, or submit GPU commands. Store results by stable index and
-// apply them on the main thread after wait() to keep gameplay deterministic.
+// A small, engine-owned worker pool. Jobs must not call Lua, mutate the World,
+// or submit renderer commands. Backend-owned compute sessions (such as neural
+// inference) may use their own device queues and synchronization. Store results
+// by stable index and apply them on the main thread after wait() to keep
+// gameplay deterministic.
 class JobHandle {
 public:
   JobHandle() = default;

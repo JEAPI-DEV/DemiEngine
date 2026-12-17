@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "name": "Delayed cue recurrent memory",
+  "main_scene": "scene://neural_memory/main",
+  "scenes": [{"id": "scene://neural_memory/main"}],
+  "simulation": {"fixed_timestep": 0.016666666666666666, "random_seed": 4103}
+}

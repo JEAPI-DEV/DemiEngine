@@ -72,7 +72,17 @@ bool BgfxGraphicsDevice::initialize(const GraphicsDeviceConfig &config,
     error = "Graphics dimensions must be between 1 and 65535.";
     return false;
   }
-  if (config.api != GraphicsApi::Noop &&
+  if (bgfxSubmissionContextActive()) {
+    error = "A bgfx submission context is already active in this process.";
+    return false;
+  }
+  if (config.offscreen && (config.api == GraphicsApi::Noop ||
+                           config.nativeWindow.window != nullptr)) {
+    error =
+        "Offscreen GPU rendering requires a real backend and no native window.";
+    return false;
+  }
+  if (!config.offscreen && config.api != GraphicsApi::Noop &&
       config.nativeWindow.window == nullptr) {
     error = "A native window handle is required for a visible bgfx renderer.";
     return false;
@@ -92,8 +102,10 @@ bool BgfxGraphicsDevice::initialize(const GraphicsDeviceConfig &config,
 #endif
   init.profile = config.profile;
   init.type = rendererType(config.api);
-  init.resolution.width = config.width;
-  init.resolution.height = config.height;
+  // bgfx headless devices have no backbuffer; offscreen framebuffer targets
+  // retain their own dimensions independently of this required zero extent.
+  init.resolution.width = config.offscreen ? 0 : config.width;
+  init.resolution.height = config.offscreen ? 0 : config.height;
   // The device ceiling only affects textures that explicitly request
   // anisotropic sampling; ordinary linear/nearest samplers retain their policy.
   init.resolution.reset = BGFX_RESET_MAXANISOTROPY |
@@ -291,11 +303,13 @@ std::uint32_t BgfxGraphicsDevice::endFrame() {
   if (!profile_) {
     const auto frame = advanceFrame();
     advanceBgfxSubmissionSerial();
+    completeBgfxReadbacks(frame);
     return frame;
   }
   const auto start = std::chrono::steady_clock::now();
   const auto frame = advanceFrame();
   advanceBgfxSubmissionSerial();
+  completeBgfxReadbacks(frame);
   timings_.advanceMilliseconds = std::chrono::duration<double, std::milli>(
                                      std::chrono::steady_clock::now() - start)
                                      .count();

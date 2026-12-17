@@ -1,0 +1,1512 @@
+{
+  "format_version": 1,
+  "id": "scene://neural_memory/main",
+  "entities": [
+    {
+      "id": "memory_clock",
+      "components": {
+        "LuaScript": {
+          "module": "script://scripts/clock.lua"
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "components": {
+        "Transform2D": {},
+        "Camera2D": {
+          "orthographic_size": 5,
+          "clear_color": [
+            0.035,
+            0.045,
+            0.07,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "memory_agents",
+      "components": {
+        "Transform2D": {},
+        "LuaScript": {
+          "module": "script://scripts/controller.lua"
+        }
+      },
+      "children": [
+        {
+          "id": "memory_npc_01",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_02",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_03",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_04",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_05",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_06",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_07",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_08",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_09",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_10",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_11",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_12",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_13",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_14",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_15",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_16",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_17",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_18",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_19",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_20",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_21",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_22",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_23",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_24",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_25",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_26",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_27",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_28",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_29",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_30",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_31",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_32",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_33",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_34",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_35",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_36",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_37",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_38",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_39",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_40",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                -0.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_41",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_42",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_43",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_44",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_45",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_46",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_47",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_48",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                -1.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_49",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_50",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_51",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_52",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_53",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_54",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_55",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_56",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                -2.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_57",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -3.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_58",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -2.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_59",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -1.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_60",
+          "components": {
+            "Transform2D": {
+              "position": [
+                -0.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_61",
+          "components": {
+            "Transform2D": {
+              "position": [
+                0.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_62",
+          "components": {
+            "Transform2D": {
+              "position": [
+                1.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_63",
+          "components": {
+            "Transform2D": {
+              "position": [
+                2.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "memory_npc_64",
+          "components": {
+            "Transform2D": {
+              "position": [
+                3.5,
+                -3.5
+              ]
+            },
+            "Sprite": {
+              "size": [
+                0.75,
+                0.75
+              ],
+              "color": [
+                0.25,
+                0.3,
+                0.4,
+                1
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

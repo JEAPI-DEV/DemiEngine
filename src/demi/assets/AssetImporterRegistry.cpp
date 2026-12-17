@@ -1,5 +1,6 @@
 #include "demi/assets/AssetImporterRegistry.h"
 #include "demi/assets/ColliderShapeAsset.h"
+#include "demi/assets/NeuralModelAsset.h"
 #include "demi/assets/TerrainAsset.h"
 
 #include <algorithm>
@@ -35,6 +36,18 @@ class CopyImporter final : public AssetImporter {
 public:
   ImportExecutionResult import(const ImportExecutionRequest &request) override {
     ImportExecutionResult result;
+    if (request.assetType == "NeuralModel") {
+      try {
+        result.metadataJson =
+            inspectNeuralModelAsset(request.source,
+                                    nlohmann::json::parse(request.settingsJson))
+                .dump();
+      } catch (const std::exception &error) {
+        report(&result.diagnostics, "NEURAL_MODEL_INVALID", error.what(),
+               request.source);
+        return result;
+      }
+    }
     if (request.assetType == "Collider3D" &&
         lower(request.source.extension().string()) == ".json") {
       std::string error;
@@ -223,6 +236,10 @@ AssetImporterRegistry createBuiltinImporterRegistry() {
                  {"Texture2D", "ImageAnimation2D"}));
   add(descriptor("svg", {".svg"}, {"Icon2D", "SvgTexture2D"}));
   add(descriptor("gif", {".gif"}, {"GifAnimation2D"}));
+  auto neural = descriptor("onnx", {".onnx"}, {"NeuralModel"});
+  neural.copyToGeneratedOnImport = false;
+  neural.settingsSchema = neuralModelSettingsSchema().dump();
+  add(std::move(neural));
   add(descriptor("audio", {".wav", ".ogg", ".mp3", ".flac"}, {"AudioClip"}));
   auto font=descriptor("font", {".ttf", ".otf"}, {"Font2D", "FontAtlas2D"});
   font.settingsSchema=R"({"type":"object","properties":{"variations":{"type":"object","propertyNames":{"minLength":4,"maxLength":4},"additionalProperties":{"type":"number"}}}})";

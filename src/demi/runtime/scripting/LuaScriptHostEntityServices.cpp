@@ -565,10 +565,10 @@ LuaScriptHost::moveAndSlideKinematic(const std::string &entityId, const float x,
 
 bool LuaScriptHost::physicsOverlapBox(
     const float x, const float y, const float width, const float height,
-    const std::string &ignoredEntityId) const {
+    const std::string &ignoredEntityId, const float distanceTolerance) const {
   return world_ != nullptr &&
          overlapBox(*world_, Vec2{.x = x, .y = y},
-                    Vec2{.x = width, .y = height}, ignoredEntityId);
+                    Vec2{.x = width, .y = height}, ignoredEntityId, distanceTolerance);
 }
 
 std::vector<std::string> LuaScriptHost::physicsOverlapCircle(
@@ -581,9 +581,10 @@ std::vector<std::string> LuaScriptHost::physicsOverlapCircle(
 
 std::vector<PhysicsQueryHit2D> LuaScriptHost::physicsOverlapBoxAll(
     const float x, const float y, const float width, const float height,
-    const std::string &layer, const std::string &ignoredEntityId) const {
+    const std::string &layer, const std::string &ignoredEntityId,
+    const float distanceTolerance) const {
   return world_ != nullptr ? overlapBoxAll(*world_, {x, y}, {width, height},
-                                           layer, ignoredEntityId)
+                                           layer, ignoredEntityId, distanceTolerance)
                            : std::vector<PhysicsQueryHit2D>{};
 }
 

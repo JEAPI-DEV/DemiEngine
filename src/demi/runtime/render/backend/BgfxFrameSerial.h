@@ -1,9 +1,13 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 
 namespace demi::runtime::render {
+struct TextureReadback;
+void retainBgfxReadback(std::shared_ptr<TextureReadback> readback);
+void completeBgfxReadbacks(std::uint32_t completedFrame);
 // bgfx owns one process-wide submission context. Only the native device
 // advances this serial, after an actual frame submission (never a camera pass).
 std::uint64_t bgfxSubmissionSerial();

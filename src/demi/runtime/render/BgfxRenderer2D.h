@@ -22,6 +22,10 @@ namespace demi::runtime::render {
 // Runtime-facing composition root for the bgfx 2D path. Specialized
 // renderers remain independently testable; this class only sequences them and
 // owns their shared GPU resources.
+struct WorldRenderOptions2D {
+  bool debugOverlays = true;
+  bool respectFog = true;
+};
 class FogCanvasRenderer;
 class BgfxRenderer2D {
 public:
@@ -60,8 +64,10 @@ public:
                                         float deltaSeconds, std::string &error,
                                         FrameBufferHandle frameBuffer = {});
   void setExternalTexture(std::string id, TextureView2D texture);
+  void resetVisualSimulation();
   [[nodiscard]] bool drawWorld(const World &world,
-                               bool forceColliderDebug = false);
+                               bool forceColliderDebug = false,
+                               WorldRenderOptions2D options = {});
   [[nodiscard]] bool drawNavigation(const navigation::NavigationGrid2D &grid);
   [[nodiscard]] bool drawHud(const World &world);
   [[nodiscard]] bool drawUi(const ui::UiDocument &document);

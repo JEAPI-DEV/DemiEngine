@@ -2,6 +2,7 @@
 <p>Creating a game is step one. Step two is proving it is correct and getting it onto a player's machine. This page covers validation (checking documents before you trust them), cooking (turning source into platform-ready content), testing (running real gameplay checks), and building (producing a shippable artifact). Examples use "Skyforge" at <code>games/my_game</code> and the CLI at <code>demi</code>.</p>
 
 <h2>Why validate before you run</h2>
+<p>For project-owned neural models, <code>demi learn inspect|train|evaluate|export --project &lt;project&gt;</code> reads the Lua task at <code>scripts/learning.lua</code> and uses its network and training settings. See <a href="/docs/neural-models">neural model authoring</a> for setup, architecture helpers, checkpoint resume and model installation.</p>
 <p>A <strong>validation</strong> pass reads the project and everything it can reach — scenes, HUDs, prefabs, assets, saves, scripts — and reports problems with stable diagnostic codes. The point is to catch broken references and malformed documents before a player does, and to make "it works" a machine-checkable claim rather than a feeling. The editor shows the same codes as this command.</p>
 <pre><code>demi validate games/my_game</code></pre>
 <ul>

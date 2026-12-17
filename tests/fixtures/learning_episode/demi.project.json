@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "name": "Episode bridge qualification",
+  "simulation": {"fixed_timestep": 0.01, "random_seed": 999},
+  "main_scene": "scene://episode/main",
+  "scenes": [{"id": "scene://episode/main"}]
+}

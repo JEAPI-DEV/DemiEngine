@@ -8,6 +8,7 @@ else()
     src/cli/LuaStubExport.cpp
     src/cli/build/BuildService.cpp
     src/cli/build/LinuxPackaging.cpp
+    src/cli/build/LinuxNeuralRuntime.cpp
     src/cli/build/PackageContentAudit.cpp
     src/cli/doctor/DoctorService.cpp
     src/cli/project/ProjectDiscovery.cpp
@@ -19,6 +20,9 @@ else()
     src/demi/packages/PackageRegistry.cpp
     src/demi/packages/PackageInstaller.cpp)
   target_include_directories(demi-cli-support PUBLIC src PRIVATE ${lua_SOURCE_DIR})
+  configure_file(cmake/DemiNeuralRuntimeConfig.h.in
+    generated/DemiNeuralRuntimeConfig.h @ONLY)
+  target_include_directories(demi-cli-support PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_compile_features(demi-cli-support PUBLIC cxx_std_20)
   target_link_libraries(demi-cli-support PUBLIC demi-core CURL::libcurl
     mbedcrypto CLI11::CLI11)
@@ -27,6 +31,7 @@ else()
   endif()
 
   add_executable(demi
+    src/cli/LearningCommands.cpp
     src/cli/AssetCommands.cpp
     src/cli/BuildCommands.cpp
     src/cli/CapabilityCommands.cpp
@@ -46,6 +51,7 @@ else()
   endif()
 
   add_executable(demi-server
+    src/cli/LearningCommands.cpp
     src/cli/AssetCommands.cpp
     src/cli/BuildCommands.cpp
     src/cli/CapabilityCommands.cpp

@@ -1,0 +1,7 @@
+{
+  "format_version": 1,
+  "name": "Native recurrent world prediction",
+  "main_scene": "scene://neural_world_model/main",
+  "scenes": [{"id": "scene://neural_world_model/main"}],
+  "simulation": {"fixed_timestep": 0.016666666666666666, "random_seed": 4103}
+}

@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "id": "scene://episode_3d/main",
+  "entities": [
+    {
+      "id": "actor",
+      "components": {
+        "Transform3D": {},
+        "Rigidbody3D": {"body_type": "dynamic", "use_gravity": false},
+        "SphereCollider3D": {"radius": 0.5}
+      }
+    }
+  ]
+}

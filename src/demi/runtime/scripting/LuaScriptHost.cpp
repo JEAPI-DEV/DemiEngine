@@ -2,6 +2,7 @@
 #include "demi/runtime/platform/ProjectFileWatcher.h"
 #include "demi/runtime/scripting/LuaServiceModules.h"
 #include "demi/runtime/assets/RuntimeAssetService.h"
+#include "demi/runtime/neural/ModelAssetLoader.h"
 #include "demi/runtime/scene/WorldQueries.h"
 #include "demi/runtime/scene/components/EngineComponents.h"
 
@@ -65,7 +66,14 @@ void LuaScriptHost::setNetworkSystem(NetworkSystem *network) {
 }
 
 void LuaScriptHost::setRuntimeAssetService(RuntimeAssetService *assets) {
+  if (assets != nullptr && assets != runtimeAssets_) {
+    assets->registerLoader(neural::createModelAssetLoader(neuralService_));
+  }
   runtimeAssets_ = assets;
+}
+
+neural::NeuralService &LuaScriptHost::neuralService() {
+  return *neuralService_;
 }
 
 void LuaScriptHost::adoptActiveSceneAssetGroup(std::string sceneId) {
@@ -281,8 +289,10 @@ void LuaScriptHost::destroy() {
   scriptWatcher_.reset();
   changedScripts_.clear();
   setScenePresentationPreparation({});
+  setCameraCaptureHandler({});
   e2eTestRunner_.shutdown();
   unloadScripts();
+  neuralService_->shutdown();
   workerTasks_.shutdown();
   httpClient_.shutdown();
   tcpClient_.shutdown();

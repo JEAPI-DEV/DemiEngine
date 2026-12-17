@@ -1,3 +1,5 @@
+#include "demi/runtime/render/CameraObservation2D.h"
+#include "demi/runtime/scene/components/2dcomponents/Transform2DComponent.h"
 #include "demi/runtime/scripting/LuaScriptHost.h"
 #include "demi/runtime/scripting/LuaServiceModules.h"
 
@@ -25,6 +27,47 @@ std::string normalizedKey(std::string key) {
     return static_cast<char>(std::tolower(c));
   });
   return key;
+}
+
+void LuaScriptHost::setCameraCaptureHandler(CameraCaptureHandler handler) {
+  for (const auto &pending : cameraCaptureOperations_) {
+    if (const auto operation = pending.lock()) {
+      operation->cancel();
+    }
+  }
+  cameraCaptureOperations_.clear();
+  cameraCaptureHandler_ = std::move(handler);
+}
+
+std::shared_ptr<render::CameraObservationOperation2D>
+LuaScriptHost::captureCamera2D(const std::string &entityId, std::uint16_t width,
+                               std::uint16_t height, std::string &error) {
+  error.clear();
+  if (!cameraCaptureHandler_) {
+    error = "Camera capture is unavailable without a graphics host.";
+    return {};
+  }
+  const auto *entity =
+      world_ ? serviceEntityLookup_.find(world_->entities, entityId) : nullptr;
+  if (!entity || !entity->enabled ||
+      !entity->hasComponent<Camera2DComponent>() ||
+      !entity->hasComponent<Transform2DComponent>() || width == 0 ||
+      height == 0) {
+    error =
+        "Camera capture requires an enabled 2D camera and positive dimensions.";
+    return {};
+  }
+  std::erase_if(cameraCaptureOperations_, [](const auto &pending) {
+    const auto operation = pending.lock();
+    return !operation ||
+           operation->status != render::CameraObservationStatus2D::Pending;
+  });
+  auto operation =
+      cameraCaptureHandler_(entityId, width, height, fixedTickCount_, error);
+  if (operation) {
+    cameraCaptureOperations_.push_back(operation);
+  }
+  return operation;
 }
 
 void LuaScriptHost::setViewport(const int width, const int height) {
@@ -171,6 +214,9 @@ void LuaScriptHost::beginFrame(const float unscaledDeltaTime) {
 
 void LuaScriptHost::advanceFixedTime(const float fixedDeltaTime) {
   fixedTime_ += std::max(fixedDeltaTime, 0.0F);
+  if (fixedDeltaTime > 0.0F) {
+    ++fixedTickCount_;
+  }
 }
 
 void LuaScriptHost::setPaused(const bool paused) { paused_ = paused; }

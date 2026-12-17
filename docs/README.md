@@ -7,6 +7,12 @@ are registered in `tools/package-store/src/Docs.php`.
 
 This directory keeps material that has a different job:
 
+- [Neural learning integration](neural-learning-integration.md) records model,
+  asset, capture and training ownership, qualification and remaining limits.
+
+- [Native neural scaling qualification](neural-scaling-benchmark.md) records
+  shared-model multi-agent latency, explicit batching and cold-start limits.
+
 
 - [UI migration rollback](ui-migration-rollback.md) records the restored visual
   HUD workflow, preserved independent fixes and qualification evidence.

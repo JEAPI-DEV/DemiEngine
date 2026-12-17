@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "name": "Visual neural navigation",
+  "main_scene": "scene://neural_navigation/main",
+  "scenes": [
+    {
+      "id": "scene://neural_navigation/main"
+    }
+  ],
+  "simulation": {
+    "fixed_timestep": 0.016666666666666666,
+    "random_seed": 4103
+  }
+}

@@ -465,3 +465,56 @@ add_test(NAME demi-fog-of-war2d-tests COMMAND demi-fog-of-war2d-tests)
 
 add_test(NAME demi-lua-script-reload-tests COMMAND demi-lua-script-reload-tests)
 add_test(NAME demi-physics2d-hierarchy-joint-tests COMMAND demi-physics2d-hierarchy-joint-tests)
+
+foreach(neural_test IN ITEMS neural-inference camera-observation2d episode-environment lua-camera2d lua-neural)
+  add_test(NAME demi-${neural_test}-tests COMMAND demi-${neural_test}-tests)
+  set_tests_properties(demi-${neural_test}-tests PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
+endforeach()
+if(DEMI_BUILD_LEARNING)
+  add_test(NAME demi-learning-bridge-tests
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/learning_bridge_tests.py")
+  set_tests_properties(demi-learning-bridge-tests PROPERTIES
+    ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools/learning:$<TARGET_FILE_DIR:_demi_learning>"
+    TIMEOUT 180)
+  add_test(NAME demi-learning-navigation-camera-tests
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/learning_navigation_camera_tests.py")
+  set_tests_properties(demi-learning-navigation-camera-tests PROPERTIES
+    ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools/learning:$<TARGET_FILE_DIR:_demi_learning>"
+    LABELS "learning;gpu;camera" TIMEOUT 180)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" -c
+    "import importlib.util; raise SystemExit(not all(importlib.util.find_spec(p) for p in ('torch', 'stable_baselines3', 'onnx', 'onnxruntime')))"
+    RESULT_VARIABLE demi_training_dependencies_missing)
+  if(NOT demi_training_dependencies_missing)
+    add_test(NAME demi-learning-graph-tests
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/learning_graph_tests.py")
+    set_tests_properties(demi-learning-graph-tests PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools/learning"
+      TIMEOUT 180)
+    add_test(NAME demi-learning-audit-tests
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/learning_audit_tests.py")
+    set_tests_properties(demi-learning-audit-tests PROPERTIES
+      ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools/learning"
+      TIMEOUT 180)
+    foreach(training_pair IN ITEMS "recurrent|sb3_contrib" "masked|sb3_contrib" "world_model|torchrl")
+      string(REPLACE "|" ";" training_parts "${training_pair}")
+      list(GET training_parts 0 training_name)
+      list(GET training_parts 1 training_module)
+      execute_process(COMMAND "${Python3_EXECUTABLE}" -c
+        "import importlib.util; raise SystemExit(importlib.util.find_spec('${training_module}') is None)"
+        RESULT_VARIABLE demi_extra_training_dependency_missing)
+      if(NOT demi_extra_training_dependency_missing)
+        string(REPLACE "_" "-" training_test "${training_name}")
+        add_test(NAME demi-learning-${training_test}-tests
+          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/learning_${training_name}_tests.py")
+        set_tests_properties(demi-learning-${training_test}-tests PROPERTIES
+          ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tools/learning"
+          TIMEOUT 180)
+      endif()
+    endforeach()
+  endif()
+endif()
+add_test(NAME demi-linux-neural-runtime-tests COMMAND demi-linux-neural-runtime-tests)
+add_test(NAME demi-neural-asset-tests COMMAND demi-neural-asset-tests)
+set_tests_properties(demi-neural-asset-tests PROPERTIES
+  WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)

@@ -2,6 +2,7 @@
 
 #include "demi/runtime/assets/RegistryAssetResourceLoader.h"
 #include "demi/runtime/render/BgfxRenderer2D.h"
+#include "demi/runtime/render/CameraObservation2D.h"
 #include "demi/runtime/render/backend/GpuResources.h"
 #include "demi/runtime/render/backend/RenderCommands.h"
 
@@ -13,9 +14,62 @@ class Bgfx2DAppHost::RendererOwner {
 public:
   RendererOwner(render::GpuResources &resources,
                 render::RenderCommands &commands)
-      : renderer(resources, commands) {}
+      : renderer(resources, commands),
+        observation(resources, commands, renderer) {}
+  ~RendererOwner() {
+    if (operation &&
+        operation->status == render::CameraObservationStatus2D::Pending) {
+      operation->status = render::CameraObservationStatus2D::Failed;
+      operation->error = "Camera observation host was reloaded or shut down.";
+    }
+  }
+
+  void finishObservation() {
+    if (!operation || !observation.pending()) {
+      return;
+    }
+    std::string error;
+    auto image = observation.take(error);
+    if (operation->status != render::CameraObservationStatus2D::Pending) {
+      return;
+    }
+    operation->error = std::move(error);
+    if (image) {
+      operation->image = std::move(image);
+      operation->status = render::CameraObservationStatus2D::Ready;
+    } else if (!operation->error.empty()) {
+      operation->status = render::CameraObservationStatus2D::Failed;
+    }
+  }
+
+  void submitObservation(const World &world, std::uint64_t submittedTick) {
+    if (!operation ||
+        operation->status != render::CameraObservationStatus2D::Pending ||
+        observation.pending()) {
+      return;
+    }
+    if ((width != configuredWidth || height != configuredHeight) &&
+        !observation.initialize({.width = width, .height = height},
+                                operation->error)) {
+      operation->status = render::CameraObservationStatus2D::Failed;
+      return;
+    }
+    configuredWidth = width;
+    configuredHeight = height;
+    if (!observation.request(world, cameraId, submittedTick,
+                             operation->error)) {
+      operation->status = render::CameraObservationStatus2D::Failed;
+    }
+  }
 
   render::BgfxRenderer2D renderer;
+  render::CameraObservation2D observation;
+  std::shared_ptr<render::CameraObservationOperation2D> operation;
+  std::string cameraId;
+  std::uint16_t width = 0;
+  std::uint16_t height = 0;
+  std::uint16_t configuredWidth = 0;
+  std::uint16_t configuredHeight = 0;
 };
 
 Bgfx2DAppHost::Bgfx2DAppHost() = default;
@@ -96,7 +150,12 @@ void Bgfx2DAppHost::shutdown() {
   context_.shutdown();
 }
 
-void Bgfx2DAppHost::poll(InputState &input) { context_.poll(input); }
+void Bgfx2DAppHost::poll(InputState &input) {
+  context_.poll(input);
+  if (renderer_) {
+    renderer_->finishObservation();
+  }
+}
 
 const platform::PlatformFrameState &Bgfx2DAppHost::frameState() const {
   return context_.frameState();
@@ -163,7 +222,11 @@ bool Bgfx2DAppHost::renderFrame(const World &world,
     rendered = renderer_->renderer.drawHud(world);
   std::string flushError;
   const bool flushed = renderer_->renderer.endFrame(flushError);
+  if (rendered && flushed) {
+    renderer_->submitObservation(world, observationTick_);
+  }
   context_.endFrame();
+  renderer_->finishObservation();
   if (!rendered) {
     error = "A bgfx 2D draw command could not be queued.";
     return false;
@@ -173,6 +236,35 @@ bool Bgfx2DAppHost::renderFrame(const World &world,
     return false;
   }
   return true;
+}
+
+std::shared_ptr<render::CameraObservationOperation2D>
+Bgfx2DAppHost::requestCameraObservation(std::string cameraEntityId,
+                                        std::uint16_t width,
+                                        std::uint16_t height,
+                                        std::uint64_t fixedTick,
+                                        std::string &error) {
+  error.clear();
+  if (!renderer_ || cameraEntityId.empty() || width == 0 || height == 0) {
+    error = "Camera observation requires an initialized host, camera ID and "
+            "positive dimensions.";
+    return {};
+  }
+  renderer_->finishObservation();
+  if (renderer_->observation.pending() ||
+      (renderer_->operation &&
+       renderer_->operation->status ==
+           render::CameraObservationStatus2D::Pending)) {
+    error = "Camera observation host is busy with a pending capture.";
+    return {};
+  }
+  renderer_->cameraId = std::move(cameraEntityId);
+  renderer_->width = width;
+  renderer_->height = height;
+  renderer_->operation =
+      std::make_shared<render::CameraObservationOperation2D>();
+  renderer_->operation->requestedTick = fixedTick;
+  return renderer_->operation;
 }
 
 std::string_view Bgfx2DAppHost::rendererName() const {

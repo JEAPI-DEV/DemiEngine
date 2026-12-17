@@ -259,6 +259,7 @@ void LuaScriptHost::reloadChangedScripts() {
   if (changedScripts_.empty()) {
     return;
   }
+  neuralService_->invalidate();
   const auto changes = std::exchange(changedScripts_, {});
   for (ScriptInstance &script : scripts_) {
     if (!changes.contains(script.path.lexically_normal().string())) {
@@ -329,6 +330,7 @@ void LuaScriptHost::reloadChangedScripts() {
 }
 
 void LuaScriptHost::unloadScripts() {
+  neuralService_->invalidate();
   workerTasks_.cancelAll();
   auto *state = static_cast<lua_State *>(state_);
   if (state == nullptr) {

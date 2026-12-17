@@ -1,0 +1,14 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "id": "asset://neural_navigation/policy",
+  "importer": "onnx",
+  "importer_version": 1,
+  "settings": {
+    "allow_cpu_fallback": true,
+    "provider": "auto"
+  },
+  "source": "navigation.onnx",
+  "source_hash": "fnv1a64:96d40114d98eda34",
+  "type": "NeuralModel"
+}

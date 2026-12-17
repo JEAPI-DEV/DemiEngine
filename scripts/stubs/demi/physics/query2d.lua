@@ -9,8 +9,11 @@ local Physics2D = {}
 ---@param width number
 ---@param height number
 ---@param ignored_entity_id? string
+---Distance tolerance must be finite and nonnegative; default .06 includes
+---resting separation for ground probes. Pass 0 for exact native shape overlap.
+---@param distance_tolerance? number
 ---@return boolean
-function Physics2D.overlap_box(x, y, width, height, ignored_entity_id) end
+function Physics2D.overlap_box(x, y, width, height, ignored_entity_id, distance_tolerance) end
 ---@class PhysicsRaycastHit2D
 ---@field entity_id string
 ---@field layer string
@@ -31,8 +34,11 @@ function Physics2D.overlap_circle(x, y, radius, layer, ignored_entity_id) end
 ---@param height number
 ---@param layer? string
 ---@param ignored_entity_id? string
+---Distance tolerance defaults to .06; pass 0 for exact native shape overlap.
+---Negative or non-finite tolerances raise an error.
+---@param distance_tolerance? number
 ---@return PhysicsRaycastHit2D[]
-function Physics2D.overlap_box_all(x, y, width, height, layer, ignored_entity_id) end
+function Physics2D.overlap_box_all(x, y, width, height, layer, ignored_entity_id, distance_tolerance) end
 ---@param x number
 ---@param y number
 ---@param radius number

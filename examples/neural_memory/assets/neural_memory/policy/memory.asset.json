@@ -1,0 +1,11 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "id": "asset://neural_memory/policy",
+  "importer": "onnx",
+  "importer_version": 1,
+  "settings": {},
+  "source": "memory.onnx",
+  "source_hash": "fnv1a64:2ec8cc8449be4941",
+  "type": "NeuralModel"
+}
