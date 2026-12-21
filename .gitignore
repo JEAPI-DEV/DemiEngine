@@ -53,3 +53,7 @@ todo-features.md
 
 # Local neural-training developer environment; never shipped with games.
 /tools/learning/.venv/
+_deps/
+CMakeFiles/
+# Local Chlorophyll comparison assets and captures.
+artifacts/chlorophyll-reference/

@@ -86,6 +86,10 @@ MaterialSurface materialSurface(const MaterialAsset &material) {
   surface.windStrength = number("wind_strength", surface.windStrength);
   surface.windFrequency = number("wind_frequency", surface.windFrequency);
   surface.windHeight = number("wind_height", surface.windHeight);
+  surface.windGustStrength = number("wind_gust_strength", surface.windGustStrength);
+  surface.windDetailStrength = number("wind_detail_strength", surface.windDetailStrength);
+  surface.leafFlutterStrength = number("leaf_flutter_strength", surface.leafFlutterStrength);
+  surface.leafFlutterFrequency = number("leaf_flutter_frequency", surface.leafFlutterFrequency);
   surface.heightBlendStrength =
       number("height_blend_strength", surface.heightBlendStrength);
   surface.macroVariationStrength =
@@ -156,7 +160,9 @@ Diagnostics validateMaterialSurface(const MaterialAsset &material,
         name == "foliage_transmission" || name == "ambient_occlusion_strength";
     const bool nonnegative =
         name == "normal_strength" || name == "detail_strength" ||
-        name == "wind_strength" || name == "wind_frequency";
+        name == "wind_strength" || name == "wind_frequency" ||
+        name == "wind_gust_strength" || name == "wind_detail_strength" ||
+        name == "leaf_flutter_strength" || name == "leaf_flutter_frequency";
     const bool positive = name == "tiling" || name == "macro_variation_scale" ||
                           name == "wind_height";
     const bool wrongType = name == "base_color";
@@ -175,7 +181,9 @@ Diagnostics validateMaterialSurface(const MaterialAsset &material,
         name == "detail_strength" || name == "height_blend_strength" ||
         name == "macro_variation_strength" || name == "macro_variation_scale" ||
         name == "wind_strength" || name == "wind_frequency" ||
-        name == "wind_height" || name == "foliage_transmission" ||
+        name == "wind_height" || name == "wind_gust_strength" ||
+        name == "wind_detail_strength" || name == "leaf_flutter_strength" ||
+        name == "leaf_flutter_frequency" || name == "foliage_transmission" ||
         name == "ambient_occlusion_strength";
     const bool normalized = name == "base_color";
     const std::array channels{color.r, color.g, color.b, color.a};

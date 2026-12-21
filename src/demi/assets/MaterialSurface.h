@@ -42,6 +42,10 @@ struct MaterialSurface {
   float windStrength = 0;
   float windFrequency = 1;
   float windHeight = 1;
+  float windGustStrength = 0.72F;
+  float windDetailStrength = 0.18F;
+  float leafFlutterStrength = 0.10F;
+  float leafFlutterFrequency = 1.9F;
   // Terrain layer shading only; these never displace geometry or collision.
   float heightBlendStrength = 0.5F;
   float macroVariationStrength = 0;

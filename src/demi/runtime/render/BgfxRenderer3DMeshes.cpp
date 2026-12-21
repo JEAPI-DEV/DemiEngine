@@ -114,14 +114,24 @@ bool BgfxRenderer3D::submitVisibleMeshes(
         opaquePlan ? opaquePlan->statistics().visibleCopies : 0);
   }
   std::size_t aggregateFoliageTiles = 0;
+  std::size_t voxelFoliageTiles = 0;
   std::size_t uploadedFoliageTiles = 0;
+  std::uint64_t virtualFoliageInstances = 0;
   for (const auto &foliage : visibility.foliageTiles) {
-    if (foliage.selection.representation !=
-        demi::runtime::TerrainFoliageRepresentation::AggregateTile) {
+    if (foliage.selection.representation ==
+        demi::runtime::TerrainFoliageRepresentation::Hidden ||
+        foliage.selection.representation ==
+        demi::runtime::TerrainFoliageRepresentation::IndividualInstances) {
       continue;
     }
-    ++aggregateFoliageTiles;
+    if (foliage.selection.representation ==
+        demi::runtime::TerrainFoliageRepresentation::VoxelTile) {
+      ++voxelFoliageTiles;
+    } else {
+      ++aggregateFoliageTiles;
+    }
     const auto &tile = foliage.hierarchy->tiles()[foliage.selection.tile];
+    virtualFoliageInstances += tile.virtualInstanceCount;
     const auto tileId = (static_cast<std::uint64_t>(
                              reinterpret_cast<std::uintptr_t>(foliage.hierarchy)) >>
                          4U) ^
@@ -151,8 +161,12 @@ bool BgfxRenderer3D::submitVisibleMeshes(
   }
   RuntimeProfiler::setGauge("Renderer3D.foliage_aggregate_tiles",
                             aggregateFoliageTiles);
+  RuntimeProfiler::setGauge("Renderer3D.foliage_voxel_tiles",
+                            voxelFoliageTiles);
   RuntimeProfiler::setGauge("Renderer3D.foliage_proxy_tiles_uploaded",
                             uploadedFoliageTiles);
+  RuntimeProfiler::setGauge("Renderer3D.foliage_virtual_instances",
+                            virtualFoliageInstances);
 
   const bool hasTransparentMeshes = firstTransparent < visibility.meshes.size();
   auto &bufferedDraws = statistics.draws;

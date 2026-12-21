@@ -29,8 +29,8 @@ int main(int argc, char **argv) {
   assert(hierarchy.instances().size() == instances.size());
   assert(hierarchy.tiles().size() > 1);
   const auto proxy = buildTerrainFoliageProxy(hierarchy, hierarchy.tiles().front());
-  assert(proxy.vertices.size() <= 16);
-  assert(proxy.indices.size() <= 24);
+  assert(proxy.vertices.size() <= 32);
+  assert(proxy.indices.size() <= 48);
   TerrainFoliageProxyCache proxyCache;
   const auto &cachedProxy = proxyCache.get(7, 1, hierarchy,
                                            hierarchy.tiles().front());
@@ -50,13 +50,35 @@ int main(int argc, char **argv) {
     hasInstances |= tile.representation == TerrainFoliageRepresentation::IndividualInstances;
   }
   assert(hasInstances);
-  bool hasAggregate = false;
+  bool hasFarAggregate = false;
   for (const auto &tile : far)
-    hasAggregate |= tile.representation == TerrainFoliageRepresentation::AggregateTile;
-  assert(hasAggregate);
+    hasFarAggregate |= tile.representation == TerrainFoliageRepresentation::AggregateTile;
+  assert(hasFarAggregate);
 
   hierarchy.rebuild(std::span<const TerrainFoliageInstance>{});
   assert(hierarchy.tiles().empty());
+
+  TerrainFoliageHierarchy virtualForest;
+  virtualForest.rebuildProceduralGrid({-7500.0F, 0.0F, -7500.0F},
+                                      {7500.0F, 120.0F, 7500.0F},
+                                      10'000'000, 0, 4.0F, 512.0F);
+  assert(virtualForest.instances().size() < 1'000);
+  assert(!virtualForest.tiles().empty());
+  assert(virtualForest.tiles().front().virtualInstanceCount == 10'000'000);
+  const auto virtualProxy =
+      buildTerrainFoliageProxy(virtualForest, virtualForest.tiles().front());
+  assert(!virtualProxy.vertices.empty());
+  assert(virtualProxy.indices.size() == 16U * 12U);
+  const auto virtualSelection =
+      virtualForest.select({0.0F, 20.0F, 0.0F}, 5'000.0F);
+  assert(!virtualSelection.empty());
+  bool hasVoxel = false;
+  bool hasAggregate = false;
+  for (const auto &tile : virtualSelection) {
+    hasVoxel |= tile.representation == TerrainFoliageRepresentation::VoxelTile;
+    hasAggregate |= tile.representation == TerrainFoliageRepresentation::AggregateTile;
+  }
+  assert(hasVoxel && hasAggregate);
 
   if (argc < 2 || std::string_view(argv[1]) != "--scale") {
     std::cout << "PASS: hierarchical foliage selection and empty rebuild\n";

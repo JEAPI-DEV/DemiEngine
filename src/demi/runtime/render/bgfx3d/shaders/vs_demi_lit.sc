@@ -9,7 +9,8 @@ uniform vec4 u_viewPosition;
 void main()
 {
     vec3 worldPosition = mul(u_model[0], vec4(a_position, 1.0)).xyz;
-    worldPosition = demiMeshWind(worldPosition, u_model[0][3].xyz, a_position.y);
+    worldPosition = demiMeshWind(worldPosition, u_model[0][3].xyz, a_position.y,
+                                 a_texcoord0, a_normal);
     gl_Position = mul(u_viewProj, vec4(worldPosition, 1.0));
     // Cofactors are the inverse-transpose normal matrix multiplied by its
     // determinant. Normalization in the fragment stage removes that scalar.

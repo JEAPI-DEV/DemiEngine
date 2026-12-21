@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 namespace demi::runtime {
@@ -59,19 +60,20 @@ void TerrainFoliageHierarchy::rebuild(
   tiles_.clear();
   childLinks_.clear();
   instanceLinks_.clear();
+  prototypeLinks_.clear();
   if (instances_.empty())
     return;
 
-  // Every node stores a membership span because aggregate proxies may be
-  // requested for internal nodes. Reserve the full binary/quadtree envelope
-  // up front so a large cooked foliage population does not repeatedly move
-  // the hierarchy's backing arrays while it is being built.
+  // Reserve the quadtree envelope up front so a large cooked foliage
+  // population does not repeatedly move the hierarchy's backing arrays.
   const std::size_t estimatedTiles =
       std::min<std::size_t>(instances_.size() * 2, 1'000'000);
   tiles_.reserve(estimatedTiles);
   childLinks_.reserve(estimatedTiles);
-  instanceLinks_.reserve(instances_.size() *
-                         std::min<std::size_t>(settings_.maxDepth + 1, 16));
+  // An instance belongs to exactly one leaf. Ancestors use prototypeLinks_,
+  // avoiding the former instances-times-depth memory multiplier.
+  instanceLinks_.reserve(instances_.size());
+  prototypeLinks_.reserve(std::min<std::size_t>(instances_.size(), 1'000'000));
 
   std::vector<std::size_t> indices(instances_.size());
   std::iota(indices.begin(), indices.end(), 0);
@@ -84,11 +86,26 @@ void TerrainFoliageHierarchy::rebuild(
     bounds(instances_, members, tile.center, tile.radius);
     const auto tileIndex = static_cast<std::uint32_t>(tiles_.size());
     tiles_.push_back(tile);
-    for (const auto member : members)
-      instanceLinks_.push_back(static_cast<std::uint32_t>(member));
 
     if (members.size() <= settings_.maxInstancesPerLeaf ||
         depth >= settings_.maxDepth || tile.radius <= settings_.leafSize) {
+      tiles_[tileIndex].firstInstance = instanceLinks_.size();
+      for (const auto member : members)
+        instanceLinks_.push_back(static_cast<std::uint32_t>(member));
+      const auto prototypeStart = prototypeLinks_.size();
+      for (const auto member : members) {
+        const auto prototype = instances_[member].prototype;
+        const auto duplicate = std::find_if(
+            prototypeLinks_.begin() + static_cast<std::ptrdiff_t>(prototypeStart),
+            prototypeLinks_.end(), [&](const auto representative) {
+              return instances_[representative].prototype == prototype;
+            });
+        if (duplicate == prototypeLinks_.end())
+          prototypeLinks_.push_back(static_cast<std::uint32_t>(member));
+      }
+      tiles_[tileIndex].firstPrototype = prototypeStart;
+      tiles_[tileIndex].prototypeCount = static_cast<std::uint32_t>(
+          prototypeLinks_.size() - prototypeStart);
       return tileIndex;
     }
 
@@ -118,15 +135,104 @@ void TerrainFoliageHierarchy::rebuild(
     }
     tiles_[tileIndex].firstChild = static_cast<std::uint32_t>(childStart);
     tiles_[tileIndex].childCount = childCount;
+    const auto prototypeStart = prototypeLinks_.size();
+    for (std::uint16_t child = 0; child < childCount; ++child) {
+      const auto &childTile = tiles_[childLinks_[childStart + child]];
+      for (const auto representative :
+           std::span<const std::uint32_t>(prototypeLinks_)
+               .subspan(childTile.firstPrototype, childTile.prototypeCount)) {
+        const auto prototype = instances_[representative].prototype;
+        const auto duplicate = std::find_if(
+            prototypeLinks_.begin() + static_cast<std::ptrdiff_t>(prototypeStart),
+            prototypeLinks_.end(), [&](const auto existing) {
+              return instances_[existing].prototype == prototype;
+            });
+        if (duplicate == prototypeLinks_.end())
+          prototypeLinks_.push_back(representative);
+      }
+    }
+    tiles_[tileIndex].firstPrototype = prototypeStart;
+    tiles_[tileIndex].prototypeCount = static_cast<std::uint32_t>(
+        prototypeLinks_.size() - prototypeStart);
     return tileIndex;
   };
   build(build, indices, 0);
+}
+
+void TerrainFoliageHierarchy::rebuildProceduralGrid(
+    Vec3 minimum, Vec3 maximum, std::uint64_t instanceCount,
+    std::uint32_t prototype, float instanceRadius, float tileSize) {
+  instances_.clear();
+  tiles_.clear();
+  childLinks_.clear();
+  instanceLinks_.clear();
+  prototypeLinks_.clear();
+  if (instanceCount == 0 || tileSize <= 0.0F)
+    return;
+
+  const auto columns = static_cast<std::uint32_t>(std::max(
+      1.0F, std::ceil((maximum.x - minimum.x) / tileSize)));
+  const auto rows = static_cast<std::uint32_t>(std::max(
+      1.0F, std::ceil((maximum.z - minimum.z) / tileSize)));
+  const auto tileCount = static_cast<std::uint64_t>(columns) * rows;
+  const auto countPerTile = [&](std::uint64_t index) {
+    const auto base = instanceCount / tileCount;
+    return base + (index < instanceCount % tileCount ? 1U : 0U);
+  };
+
+  TerrainFoliageTile root;
+  root.center = {(minimum.x + maximum.x) * 0.5F,
+                 (minimum.y + maximum.y) * 0.5F,
+                 (minimum.z + maximum.z) * 0.5F};
+  root.radius = std::sqrt(distanceSquared(root.center, maximum));
+  root.firstChild = 0;
+  root.childCount = static_cast<std::uint16_t>(
+      std::min<std::uint64_t>(tileCount, std::numeric_limits<std::uint16_t>::max()));
+  root.procedural = true;
+  root.virtualInstanceCount = instanceCount;
+  tiles_.push_back(root);
+  childLinks_.reserve(static_cast<std::size_t>(tileCount));
+  instances_.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(tileCount, 1'000'000)));
+  prototypeLinks_.reserve(instances_.capacity());
+
+  const auto limitedTiles = static_cast<std::uint64_t>(root.childCount);
+  for (std::uint64_t index = 0; index < limitedTiles; ++index) {
+    const auto x = static_cast<std::uint32_t>(index % columns);
+    const auto z = static_cast<std::uint32_t>(index / columns);
+    const Vec3 center{minimum.x + (static_cast<float>(x) + 0.5F) * tileSize,
+                      minimum.y,
+                      minimum.z + (static_cast<float>(z) + 0.5F) * tileSize};
+    const auto representative = static_cast<std::uint32_t>(instances_.size());
+    instances_.push_back({center, instanceRadius, prototype});
+    prototypeLinks_.push_back(representative);
+    TerrainFoliageTile tile;
+    tile.center = center;
+    tile.radius = std::sqrt(2.0F) * tileSize * 0.5F + instanceRadius;
+    tile.firstPrototype = static_cast<std::size_t>(index);
+    tile.prototypeCount = 1;
+    tile.virtualInstanceCount = countPerTile(index);
+    tile.procedural = true;
+    childLinks_.push_back(static_cast<std::uint32_t>(tiles_.size()));
+    tiles_.push_back(tile);
+  }
+  tiles_[0].childCount = static_cast<std::uint16_t>(childLinks_.size());
+  // The first child representative is also a stable prototype representative
+  // for the root aggregate draw.
+  tiles_[0].firstPrototype = 0;
+  tiles_[0].prototypeCount = childLinks_.empty() ? 0U : 1U;
 }
 
 std::span<const std::uint32_t> TerrainFoliageHierarchy::tileInstanceIndices(
     const TerrainFoliageTile &tile) const noexcept {
   return std::span<const std::uint32_t>(instanceLinks_)
       .subspan(tile.firstInstance, tile.instanceCount);
+}
+
+std::span<const std::uint32_t>
+TerrainFoliageHierarchy::tilePrototypeIndices(const TerrainFoliageTile &tile) const
+    noexcept {
+  return std::span<const std::uint32_t>(prototypeLinks_)
+      .subspan(tile.firstPrototype, tile.prototypeCount);
 }
 
 std::vector<TerrainFoliageVisibleTile>
@@ -148,6 +254,19 @@ TerrainFoliageHierarchy::select(Vec3 camera, float viewDistance) const {
     const bool useAggregate = index != 0 && !tile.isLeaf() &&
                                distance >= aggregateDistance &&
                                tile.radius <= aggregateDistance;
+    if (tile.procedural && index != 0) {
+      const auto representation =
+          distance >= aggregateDistance
+              ? TerrainFoliageRepresentation::AggregateTile
+              : TerrainFoliageRepresentation::VoxelTile;
+      result.push_back({index, representation});
+      return;
+    }
+    if (tile.procedural && index == 0) {
+      for (std::uint16_t child = 0; child < tile.childCount; ++child)
+        self(self, childLinks_[tile.firstChild + child]);
+      return;
+    }
     if (tile.isLeaf() || useAggregate) {
       result.push_back({index, tile.isLeaf()
                                   ? TerrainFoliageRepresentation::IndividualInstances

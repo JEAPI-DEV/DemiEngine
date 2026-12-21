@@ -170,7 +170,7 @@ bool RegionalTerrainVegetation::update(World &world, Vec3 camera,
                {{{x, z, 0, TerrainVegetationStorage::Procedural,
                   static_cast<std::uint8_t>(layer)},
                  8U * 1024U * 1024U},
-                {float(originX), 0, float(originZ)}}});
+                {float(originX), 0, float(originZ)}, 0}});
         }
       }
     }
@@ -179,8 +179,23 @@ bool RegionalTerrainVegetation::update(World &world, Vec3 camera,
       prioritized.begin(), prioritized.end(),
       [](const auto &a, const auto &b) { return a.first < b.first; });
   std::vector<TerrainVegetationWorld::Demand> demand;
+  std::size_t canopyCells = 0;
   for (const auto &[distance, cell] : prioritized) {
+    if (cell.residency.key.layer == 1)
+      ++canopyCells;
     demand.push_back(cell);
+  }
+  constexpr std::uint64_t virtualCanopyTrees = 10'000'000;
+  if (canopyCells > 0) {
+    const auto base = virtualCanopyTrees / canopyCells;
+    const auto remainder = virtualCanopyTrees % canopyCells;
+    std::size_t canopyIndex = 0;
+    for (auto &cell : demand) {
+      if (cell.residency.key.layer != 1)
+        continue;
+      cell.virtualFoliageInstances =
+          base + (canopyIndex++ < remainder ? 1U : 0U);
+    }
   }
   return cells_.update(world, demand, prefabs, error);
 }

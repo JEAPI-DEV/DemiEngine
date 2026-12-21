@@ -135,6 +135,8 @@ bool MaterialLibrary::load(const AssetRegistry &registry,
            name == "macro_variation_strength" ||
            name == "macro_variation_scale" || name == "wind_strength" ||
            name == "wind_frequency" || name == "wind_height" ||
+           name == "wind_gust_strength" || name == "wind_detail_strength" ||
+           name == "leaf_flutter_strength" || name == "leaf_flutter_frequency" ||
            name == "foliage_transmission" || name == "ambient_occlusion_strength");
       if (builtinIntrinsic) {
         continue;

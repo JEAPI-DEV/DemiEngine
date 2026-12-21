@@ -11,7 +11,7 @@ void main()
     mat4 model = mtxFromCols(i_data0, i_data1, i_data2, i_data3);
     vec4 worldPosition = mul(model, vec4(a_position, 1.0));
     worldPosition.xyz = demiMeshWind(worldPosition.xyz, model[3].xyz,
-                                      a_position.y);
+                                      a_position.y, a_texcoord0, a_normal);
     gl_Position = mul(u_viewProj, worldPosition);
     vec3 modelX = model[0].xyz;
     vec3 modelY = model[1].xyz;

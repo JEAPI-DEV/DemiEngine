@@ -46,8 +46,10 @@ private:
   TextureResolver resolve_;
   bool enabled_ = false;
   UniformHandle windUniform_;
+  UniformHandle windShapeUniform_;
   float frameTime_ = 0;
   std::array<float, 4> windValues_{};
+  std::array<float, 4> windShapeValues_{};
   std::array<SamplerHandle, 6> samplers_{};
   std::array<UniformHandle, 6> uniforms_{};
   std::array<std::array<float, 4>, 6> values_{};

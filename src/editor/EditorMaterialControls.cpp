@@ -121,6 +121,14 @@ void drawEditorMaterialSurfaceControls(EditorWorkspace &workspace,
          std::numeric_limits<float>::max());
   scalar("Wind full-bend height (local Y)", "wind_height", surface.windHeight,
          std::numeric_limits<float>::min(), std::numeric_limits<float>::max());
+  scalar("Wind gust strength", "wind_gust_strength", surface.windGustStrength,
+         0, std::numeric_limits<float>::max());
+  scalar("Wind detail strength", "wind_detail_strength", surface.windDetailStrength,
+         0, std::numeric_limits<float>::max());
+  scalar("Leaf flutter strength", "leaf_flutter_strength", surface.leafFlutterStrength,
+         0, std::numeric_limits<float>::max());
+  scalar("Leaf flutter frequency", "leaf_flutter_frequency",
+         surface.leafFlutterFrequency, 0, std::numeric_limits<float>::max());
   ImGui::TextWrapped("Built-in static meshes bend above their local Y=0 root. "
                      "Wind is visual; collision remains fixed.");
 

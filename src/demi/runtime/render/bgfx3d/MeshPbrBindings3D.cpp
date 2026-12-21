@@ -66,6 +66,10 @@ void MeshPbrBindings3D::shutdown() {
     resources_.destroy(windUniform_);
     windUniform_ = {};
   }
+  if (windShapeUniform_) {
+    resources_.destroy(windShapeUniform_);
+    windShapeUniform_ = {};
+  }
   samplers_ = {};
   uniforms_ = {};
 }
@@ -94,6 +98,7 @@ bool MeshPbrBindings3D::initialize(std::string &error) {
 void MeshPbrBindings3D::reset() {
   enabled_ = false;
   windValues_ = {};
+  windShapeValues_ = {};
 }
 
 bool MeshPbrBindings3D::prepare(const MaterialBinding *material,
@@ -105,6 +110,9 @@ bool MeshPbrBindings3D::prepare(const MaterialBinding *material,
     const auto &surface = material->surface;
     windValues_ = {surface.windStrength, surface.windFrequency,
                    surface.windHeight, frameTime_};
+    windShapeValues_ = {surface.windGustStrength, surface.windDetailStrength,
+                        surface.leafFlutterStrength,
+                        surface.leafFlutterFrequency};
   }
   if (!usesMeshPbrSurface3D(material, mesh)) {
     return true;
@@ -247,6 +255,13 @@ bool MeshPbrBindings3D::submitMesh(Draw draw, std::string &error) {
       return false;
     }
   }
+  if (!windShapeUniform_) {
+    windShapeUniform_ = resources_.createUniform("u_meshWindShape",
+                                                 UniformType::Vec4, 1, error);
+    if (!windShapeUniform_) {
+      return false;
+    }
+  }
   joinedUniforms_.assign(draw.uniforms.begin(), draw.uniforms.end());
   if (enabled_) {
     for (std::size_t index = 0; index < uniforms_.size(); ++index) {
@@ -261,6 +276,8 @@ bool MeshPbrBindings3D::submitMesh(Draw draw, std::string &error) {
   // Append the independent wind binding after the established PBR layout.
   // Disabled surfaces still publish zero to prevent previous-draw leakage.
   joinedUniforms_.push_back({.handle = windUniform_, .values = windValues_});
+  joinedUniforms_.push_back({.handle = windShapeUniform_,
+                             .values = windShapeValues_});
   draw.uniforms = joinedUniforms_;
   return commands_.submit(draw, error);
 }

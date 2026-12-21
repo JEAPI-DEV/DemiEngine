@@ -108,7 +108,8 @@ void publicationAndEviction() {
   const auto firstId = terrainVegetationCellOwnerId("region", -1, 0);
   const auto secondId = terrainVegetationCellOwnerId("region", 0, 0);
   std::vector<TerrainVegetationWorld::Demand> demand{
-      {{{-1, 0, 1, TerrainVegetationStorage::Procedural}, 65536}, {0, 0, 0}},
+      {{{-1, 0, 1, TerrainVegetationStorage::Procedural}, 65536}, {0, 0, 0},
+       10'000'000},
       {{{0, 0, 1, TerrainVegetationStorage::Stored}, 65536}, {32, 0, 0}}};
   std::string error;
   until([&] {
@@ -118,6 +119,11 @@ void publicationAndEviction() {
     return batchCount(world) == 2;
   });
   assert(loads == 2);
+  const auto *virtualOwner = findEntity(world, firstId)
+                                 ->component<TerrainVegetationCellOwner>();
+  assert(virtualOwner && virtualOwner->foliage);
+  assert(virtualOwner->foliage->tiles().front().virtualInstanceCount ==
+         10'000'000);
   assert(world.entities.size() ==
          8); // root, unrelated, 2 * (cell, batch, tree)
   for (const auto &entity : world.entities) {

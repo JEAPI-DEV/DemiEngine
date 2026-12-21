@@ -918,9 +918,11 @@ int main() {
     assert(capture.lastUniformValues[1] == std::vector<float>({0, 1, 1, 0}));
     assert(capture.lastUniformValues[2][3] == -1);
     assert(capture.lastUniformValues[3] == std::vector<float>({12, 8, 4, 3}));
-    assert(capture.lastUniformValues.size() == 7);
+    assert(capture.lastUniformValues.size() == 8);
     assert(capture.lastUniformValues[4] == std::vector<float>({.125F, 0, .75F, 0}));
     assert(capture.lastUniformValues[5] == std::vector<float>({0, 1, 0, 0}));
+    assert(capture.lastUniformValues[7] ==
+           std::vector<float>({.72F, .18F, .10F, 1.9F}));
     mesh.materialNumbers["foliage_transmission"] = .7F;
     mesh.materialNumbers["ambient_occlusion_strength"] = .4F;
     assert(bindings.prepare(&material, mesh, {}, 3, error));
@@ -930,7 +932,7 @@ int main() {
     assert(!bindings.prepare(&material, mesh, {}, 3, error));
     mesh.materialNumbers.erase("foliage_transmission");
     mesh.materialNumbers.erase("ambient_occlusion_strength");
-    assert(capture.lastUniformValues.back() == std::vector<float>({0, 1, 1, 0}));
+    assert(capture.lastUniformValues[6] == std::vector<float>({0, 1, 1, 0}));
     assert(resolvedMaps[0].second == ImageMipSemantic::Normal);
     assert(resolvedMaps[1].second == ImageMipSemantic::Linear);
     assert(resolvedMaps[3].second == ImageMipSemantic::Color);
@@ -982,13 +984,13 @@ int main() {
     assert(bindings.prepare(&albedoOnly, tiledMesh, {}, 1, error));
     assert(bindings.submit(BufferedDraw{}, error));
     assert(capture.lastUniformValues ==
-           std::vector<std::vector<float>>({{0, 0, 0, 0}}));
+           std::vector<std::vector<float>>({{0, 0, 0, 0}, {0, 0, 0, 0}}));
     // A following plain material must not inherit the preceding map slots.
     assert(bindings.prepare(nullptr, mesh, {}, 1, error));
     assert(bindings.submit(BufferedDraw{}, error));
     assert(capture.lastTextureBindings.empty());
     assert(capture.lastUniformValues ==
-           std::vector<std::vector<float>>({{0, 0, 0, 0}}));
+           std::vector<std::vector<float>>({{0, 0, 0, 0}, {0, 0, 0, 0}}));
   }
 
   {
@@ -1135,7 +1137,7 @@ int main() {
     assert(distinctSurfaces.addSurface(geometry, {}, tiledOwner, &material,
                                        tiled, {}, transform) != baseGroup);
     assert(surfaceCapture.lastInstanceUniforms.back() ==
-           (std::array<float, 4>{0.2F, 1.5F, 2.F, 3.F}));
+           (std::array<float, 4>{0.72F, 0.18F, 0.10F, 1.9F}));
 
     // A subsequent material-free batch must clear the bending uniform rather
     // than inheriting the previous foliage surface's GPU state.
