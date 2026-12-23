@@ -4,6 +4,18 @@
 #include <numeric>
 
 namespace demi::runtime::render {
+namespace {
+// Per-model prototype voxels keep 32 cells on the longest axis. Aggregate
+// nodes are only selected when their projected error is already small; 16
+// cells keep their per-tile payload eight times smaller (16 KiB vs 128 KiB).
+constexpr unsigned AggregateResolution = 16;
+// A far aggregate should replace a real patch of forest, not a handful of
+// trees. Larger leaves also keep hierarchy tile count, build time and memory
+// proportional to forest patches instead of individual placements.
+constexpr std::size_t MaximumLeafInstances = 32;
+constexpr float MaximumLeafFootprint = 96.0F;
+} // namespace
+
 std::size_t FoliageTileHierarchy3D::bytes() const {
   std::size_t bytes = nodes.size() * sizeof(FoliageTileNode3D) +
                       order.size() * sizeof(std::size_t) +
@@ -48,8 +60,8 @@ buildFoliageTiles3D(const FoliageVoxelVolume3D &prototype,
     }
     const bool largeFootprint =
         std::max(placementMax.x - placementMin.x,
-                 placementMax.z - placementMin.z) > 32.F;
-    if (count > 1 && (count > 8 || largeFootprint)) {
+                 placementMax.z - placementMin.z) > MaximumLeafFootprint;
+    if (count > 1 && (count > MaximumLeafInstances || largeFootprint)) {
       const bool splitX =
           placementMax.x - placementMin.x >= placementMax.z - placementMin.z;
       const auto middle = first + count / 2;
@@ -82,7 +94,7 @@ buildFoliageTiles3D(const FoliageVoxelVolume3D &prototype,
              composeMeshTransform3D(transforms[result.order[i]], meshSize)});
       }
     }
-    auto volume = aggregateFoliageVoxels3D(volumes, 32, stop);
+    auto volume = aggregateFoliageVoxels3D(volumes, AggregateResolution, stop);
     if (!volume) {
       return {};
     }

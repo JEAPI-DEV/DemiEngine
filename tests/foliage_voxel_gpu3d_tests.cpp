@@ -13,6 +13,7 @@ using namespace demi::runtime::render;
 
 enum class CaptureMode {
   Volume,
+  Dither,
   Flat,
   Occluded,
   Instanced,
@@ -91,6 +92,38 @@ int main() {
     sharedBricks.push_back(std::move(sample));
   }
 
+  // Bounded atlas pages recycle released rectangles instead of growing.
+  {
+    FoliageBrickAtlas3D bounded(*resources);
+    const unsigned pageHeight =
+        std::min(4096U, unsigned(resources->limits().maxTextureSize));
+    const std::size_t pageBytes = std::size_t(1024) * pageHeight * 4;
+    bounded.setMaximumBytes(pageBytes);
+    FoliageVoxelVolume3D dense;
+    dense.bounds = {{0, 0, 0}, {32, 32, 32}};
+    dense.cellSize = 1;
+    dense.dimensions = {32, 32, 32};
+    dense.cells.assign(32 * 32 * 32, 0xff00ff00U);
+    std::vector<std::unique_ptr<FoliageVoxelBrick3D>> bricks;
+    const unsigned perPage = (1024 / 32) * (pageHeight / (32 * 32));
+    for (unsigned i = 0; i < perPage; ++i) {
+      auto tile = std::make_unique<FoliageVoxelBrick3D>(bounded);
+      assert(tile->upload(dense, error));
+      bricks.push_back(std::move(tile));
+    }
+    assert(bounded.residentBytes() == pageBytes);
+    {
+      FoliageVoxelBrick3D overflow(bounded);
+      assert(!overflow.upload(dense, error));
+      assert(!error.empty());
+      error.clear();
+    }
+    bricks.pop_back();
+    FoliageVoxelBrick3D reused(bounded);
+    assert(reused.upload(dense, error));
+    assert(bounded.residentBytes() == pageBytes);
+  }
+
   PrimitiveMeshData3D cube;
   assert(createPrimitiveMesh3D("cube", cube));
   GpuMesh3D bounds(*resources);
@@ -143,6 +176,10 @@ int main() {
         resources->createUniform(names[i], UniformType::Vec4, 1, error);
     uniforms[i] = {.handle = handles[i], .values = values[i]};
   }
+  auto ditherValues = values;
+  ditherValues[1] = {0.0F, -0.5F, 1.0F, 0.0F};
+  auto ditherUniforms = uniforms;
+  ditherUniforms[1].values = ditherValues[1];
   BgfxCameraFrame3D frame;
   frame.viewportWidth = frame.viewportHeight = 32;
   frame.camera.perspective = false;
@@ -168,6 +205,8 @@ int main() {
          .frameBuffer = mode == CaptureMode::Mrt ? mrt : target.frameBuffer,
          .sequential = true},
         error));
+    const auto &activeUniforms =
+        mode == CaptureMode::Dither ? ditherUniforms : uniforms;
     if (mode == CaptureMode::Instanced || mode == CaptureMode::Mrt) {
       const std::array matrices{
           transform,
@@ -175,10 +214,10 @@ int main() {
       assert(bounds.drawInstanced(
           bindings, 0,
           mode == CaptureMode::Mrt ? depthProgram : instancedProgram,
-          brick.texture, sampler, matrices, state, error, uniforms));
+          brick.texture, sampler, matrices, state, error, activeUniforms));
     } else if (mode != CaptureMode::Flat) {
       assert(bounds.draw(bindings, 0, program, brick.texture, sampler,
-                         transform, state, error, uniforms));
+                         transform, state, error, activeUniforms));
     }
     if (mode == CaptureMode::Occluded || mode == CaptureMode::Flat) {
       assert(occluder.draw(*commands, 0, flatProgram, {}, {},
@@ -212,6 +251,22 @@ int main() {
   const auto image = capture(CaptureMode::Volume);
   const auto green = colorAt(*image, 12, 20);
   assert(green[0] < 3 && green[1] > 252 && green[2] < 3);
+  const auto greenPixels = [&](const TextureReadback &captured) {
+    unsigned count = 0;
+    for (unsigned y = 0; y < captured.height; ++y) {
+      for (unsigned x = 0; x < captured.width; ++x) {
+        const auto pixel = colorAt(captured, x, y);
+        if (pixel[0] < 3 && pixel[1] > 252 && pixel[2] < 3)
+          ++count;
+      }
+    }
+    return count;
+  };
+  const auto fullGreen = greenPixels(*image);
+  const auto ditherImage = capture(CaptureMode::Dither);
+  const auto ditherGreen = greenPixels(*ditherImage);
+  assert(fullGreen > 0);
+  assert(ditherGreen > fullGreen / 4 && ditherGreen < fullGreen * 3 / 4);
   unsigned holes = 0;
   for (const unsigned x : {12U, 20U}) {
     for (const unsigned y : {12U, 20U}) {

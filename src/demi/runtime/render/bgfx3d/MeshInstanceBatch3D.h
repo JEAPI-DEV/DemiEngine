@@ -24,7 +24,8 @@ public:
   std::size_t add(const GpuMesh3D &mesh, TextureHandle texture,
                   const std::array<float, 4> &tint,
                   const std::array<float, 4> &metalRough, bool unlit,
-                  const std::array<float, 16> &transform);
+                  const std::array<float, 16> &transform,
+                  float dither = 0.0F);
   // Plain surfaces can share a batch across entities. Owner-specific material
   // overrides retain separate groups so their binding values cannot leak.
   std::size_t addSurface(const GpuMesh3D &mesh, TextureHandle texture,
@@ -55,6 +56,7 @@ private:
     TextureHandle texture;
     std::array<float, 4> tint{1.0F, 1.0F, 1.0F, 1.0F};
     std::array<float, 4> metalRough{0.0F, 0.8F, 0.0F, 0.0F};
+    std::array<float, 4> alphaCutoff{};
     bool unlit = false;
     const MeshRendererComponent *source = nullptr;
     const MaterialBinding *material = nullptr;
@@ -67,7 +69,7 @@ private:
   struct Key {
     const GpuMesh3D *mesh = nullptr;
     TextureHandle texture;
-    std::array<std::uint32_t, 8> uniformBits{};
+    std::array<std::uint32_t, 10> uniformBits{};
     bool unlit = false;
     const MeshRendererComponent *source = nullptr;
     const MaterialBinding *material = nullptr;

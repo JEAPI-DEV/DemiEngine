@@ -78,8 +78,13 @@ inline float staticShadowModelLodFloor3D(const VisibleMesh3D &draw,
 
 struct ModelLodGeometrySelection3D {
   const std::string *model = nullptr;
+  // Optional outgoing LOD kept visible during the short transition after a
+  // switch. `blend` is the primary model's coverage in [0, 1]; the outgoing
+  // model receives 1 - blend with a complementary screen-space dither mask.
+  const std::string *blendModel = nullptr;
   bool isCulled = false;
   int level = 0;
+  float blend = 0.0F;
 };
 
 inline ModelLodGeometrySelection3D
@@ -112,6 +117,33 @@ selectModelLodGeometry3D(const MeshRendererComponent &mesh, Vec3 position,
   } else if (!mesh.mediumLodModel.empty() && reached(mesh.mediumLodDistance)) {
     selected = {.model = &mesh.mediumLodModel, .level = 1};
   }
+  if (selected.level == 0 || shadowDistanceFloor > 0.0F) {
+    return selected;
+  }
+  // Crossfade over a short distance band after each switch so the geometric
+  // change is a dithered dissolve rather than a visible pop.
+  const float distance = std::sqrt(actualSquaredDistance);
+  const float threshold = selected.level == 2 ? mesh.lowLodDistance
+                                               : mesh.mediumLodDistance;
+  float band = threshold * 0.15F;
+  if (selected.level == 1 && !mesh.lowLodModel.empty() &&
+      mesh.lowLodDistance > threshold) {
+    band = std::min(band, (mesh.lowLodDistance - threshold) * 0.5F);
+  }
+  if (band <= 0.0F || distance >= threshold + band) {
+    return selected;
+  }
+  const std::string *outgoing = &mesh.model;
+  if (selected.level == 2 && !mesh.mediumLodModel.empty() &&
+      mesh.mediumLodDistance > 0.0F &&
+      mesh.mediumLodDistance < mesh.lowLodDistance) {
+    outgoing = &mesh.mediumLodModel;
+  }
+  if (outgoing->empty() || *outgoing == *selected.model) {
+    return selected;
+  }
+  selected.blendModel = outgoing;
+  selected.blend = std::clamp((distance - threshold) / band, 0.0F, 1.0F);
   return selected;
 }
 

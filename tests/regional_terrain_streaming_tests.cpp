@@ -6,10 +6,13 @@
 #include "demi/runtime/scene/components/3dcomponents/Terrain3DComponent.h"
 #include "demi/runtime/scene/components/3dcomponents/Transform3DComponent.h"
 #include "demi/runtime/terrain/RegionalTerrainCover.h"
+#include "demi/runtime/terrain/TerrainGraphExecutor.h"
 #include "demi/runtime/terrain/RegionalTerrainPresentation.h"
 #include "demi/runtime/terrain/RegionalTerrainSystem.h"
 #include "demi/runtime/terrain/RegionalTerrainVegetation.h"
 #include "demi/runtime/terrain/TerrainScatterBatches.h"
+#include "demi/runtime/terrain/TerrainWaterMesh.h"
+#include "demi/runtime/terrain/TerrainWaterQueries.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -237,6 +240,87 @@ void stationaryViewerPublication() {
     assert(current == settled);
   }
 }
+void regionalWaterCarvesAndPublishes() {
+  auto source = config();
+  source.recipe.landforms.at("default").baseHeight = 10;
+  source.recipe.landforms.at("default").heightVariation = 0;
+  source.recipe.graph = nlohmann::json::parse(R"json({
+    "format_version": 1,
+    "output": "output",
+    "nodes": [
+      {"id": "low", "type": "noise", "parameters": {
+        "base_height": 10, "height_variation": 0, "feature_size": 64,
+        "roughness": 0.4, "octaves": 1}},
+      {"id": "pond", "type": "water", "parameters": {
+        "kind": "lake", "level": 11, "center_x": 320, "center_z": 240,
+        "radius": 60}},
+      {"id": "biomes", "type": "biomes", "parameters": {}},
+      {"id": "output", "type": "output", "parameters": {}}
+    ],
+    "links": [
+      {"id": "low_field_pond_field",
+       "from": {"node": "low", "port": "field"},
+       "to": {"node": "pond", "port": "field"}},
+      {"id": "pond_field_biomes_field",
+       "from": {"node": "pond", "port": "field"},
+       "to": {"node": "biomes", "port": "field"}},
+      {"id": "biomes_field_output_field",
+       "from": {"node": "biomes", "port": "field"},
+       "to": {"node": "output", "port": "field"}},
+      {"id": "pond_water_output_water",
+       "from": {"node": "pond", "port": "water"},
+       "to": {"node": "output", "port": "water"}}
+    ]
+  })json");
+  source.streaming.maximumResidentBytes = 16U * 1024U * 1024U;
+  source.streaming.maximumPendingJobs = 4;
+  RegionalTerrainSampler sampler(source);
+  const auto patch = sampler.samplePatch({2, 2, 2});
+  assert(patch.field.graphArtifacts &&
+         patch.field.graphArtifacts->waterResult);
+  const auto &water = *patch.field.graphArtifacts->waterResult;
+  assert(std::ranges::any_of(water.surfaces, [](const auto &surface) {
+    return !surface.indices.empty();
+  }));
+  const auto lowest =
+      *std::min_element(patch.field.heights.begin(), patch.field.heights.end());
+  assert(lowest < 10.0F);
+  for (const TerrainRegionPatchKey key : {TerrainRegionPatchKey{2, 2, 2},
+                                           TerrainRegionPatchKey{2, 0, 0}}) {
+    const auto sampled = sampler.samplePatch(key);
+    assert(sampled.field.graphArtifacts &&
+           sampled.field.graphArtifacts->waterResult);
+    const auto context = TerrainWaterQueryContext::build(
+        sampled.field.graphArtifacts->water,
+        *sampled.field.graphArtifacts->waterResult, nullptr,
+        sampled.field.cellsX, sampled.field.cellsZ, sampled.field.size);
+    assert(context.has_value());
+  }
+
+  World world;
+  Entity root;
+  root.id = "water_region";
+  root.setComponent(Transform3DComponent{});
+  Terrain3DComponent terrain;
+  terrain.region = std::make_shared<const TerrainRegionConfig>(source);
+  root.setComponent(terrain);
+  world.entities.push_back(std::move(root));
+  RegionalTerrainSystem streaming({.physics = false, .vegetation = false});
+  std::string error;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+  bool published = false;
+  do {
+    assert(streaming.update(world, {0, 30, 0}, error));
+    published = std::ranges::any_of(world.entities, [](const Entity &entity) {
+      return entity.component<terrain_detail::TerrainGeneratedWaterSurface>() !=
+             nullptr;
+    });
+    assert(std::chrono::steady_clock::now() < deadline);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  } while (!published);
+  assert(published);
+}
+
 void regionalVegetationRevisit() {
   auto source = config();
   source.recipe.landforms.at("default").baseHeight = 100;
@@ -388,6 +472,7 @@ int main() {
   elevatedForegroundPriority();
   nativeLifetime();
   stationaryViewerPublication();
+  regionalWaterCarvesAndPublishes();
   regionalVegetationRevisit();
   independentVegetationRanges();
   std::cout << "Regional terrain streaming checks passed\n";

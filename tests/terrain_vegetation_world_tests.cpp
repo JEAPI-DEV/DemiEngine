@@ -324,6 +324,37 @@ void preparedVisualsPreserveFiniteOutput() {
                              cancelled.get_token()));
   assert(records.size() == input.size());
 }
+void retentionKeepsPublishedCells() {
+  Project project;
+  RuntimePrefabService prefabs;
+  prefabs.configure(project.path);
+  JobSystem jobs(1);
+  TerrainVegetationWorld cells(
+      jobs, {.maximumBytes = 1024 * 1024},
+      [](const auto &, std::stop_token) { return placements(); },
+      "region", palette, project.path);
+  auto world = makeWorld();
+  std::string error;
+  std::vector<TerrainVegetationWorld::Demand> demand{
+      {{{0, 0, 1, TerrainVegetationStorage::Procedural}, 65536}, {0, 0, 0}}};
+  until([&] {
+    assert(cells.update(world, demand, &prefabs, error));
+    return batchCount(world) == 1;
+  });
+  const TerrainVegetationCellKey key{0, 0, 1, TerrainVegetationStorage::Procedural,
+                                      0};
+  const std::vector<TerrainVegetationCellKey> retained{key};
+  for (int frame = 0; frame < 3; ++frame) {
+    assert(cells.update(world, {}, &prefabs, error, retained));
+    assert(batchCount(world) == 1);
+    assert(findEntity(world, terrainVegetationCellOwnerId("region", 0, 0)) !=
+           nullptr);
+  }
+  assert(cells.update(world, {}, &prefabs, error));
+  assert(batchCount(world) == 0);
+  assert(findEntity(world, terrainVegetationCellOwnerId("region", 0, 0)) ==
+         nullptr);
+}
 } // namespace
 
 int main() {
@@ -331,5 +362,6 @@ int main() {
   publicationAndEviction();
   replacementFailureAndOverrides();
   ownerRemovalAndReservedIdCollision();
+  retentionKeepsPublishedCells();
   std::cout << "Terrain vegetation world tests passed\n";
 }

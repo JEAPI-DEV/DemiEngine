@@ -67,9 +67,9 @@
             0
           ],
           "parameters": {
-            "base_height": 180,
-            "height_variation": 70,
-            "feature_size": 16000,
+            "base_height": 280,
+            "height_variation": 100,
+            "feature_size": 7000,
             "roughness": 0.45,
             "octaves": 4
           }
@@ -82,15 +82,15 @@
             240
           ],
           "parameters": {
-            "profile": "ridged",
-            "base_height": 1800,
-            "height_variation": 1400,
-            "feature_size": 7000,
-            "roughness": 0.55,
-            "octaves": 8,
-            "warp_amplitude": 900,
-            "warp_feature_size": 16000,
-            "stretch": 1.8,
+            "profile": "fbm",
+            "base_height": 900,
+            "height_variation": 650,
+            "feature_size": 5000,
+            "roughness": 0.5,
+            "octaves": 5,
+            "warp_amplitude": 220,
+            "warp_feature_size": 10000,
+            "stretch": 1.4,
             "heading": 25,
             "seed_offset": 23
           }
@@ -125,8 +125,8 @@
                 85000
               ]
             ],
-            "width": 12000,
-            "falloff": 33000
+            "width": 14000,
+            "falloff": 36000
           }
         },
         {
@@ -148,9 +148,9 @@
             240
           ],
           "parameters": {
-            "base_height": 280,
-            "height_variation": 80,
-            "feature_size": 4000,
+            "base_height": 260,
+            "height_variation": 50,
+            "feature_size": 3000,
             "roughness": 0.4,
             "octaves": 4,
             "seed_offset": 41
@@ -226,6 +226,68 @@
             0
           ],
           "parameters": {}
+        },
+        {
+          "id": "stream",
+          "type": "water",
+          "position": [
+            1100,
+            250
+          ],
+          "parameters": {
+            "kind": "river",
+            "level": 260,
+            "river_surface_mode": "level",
+            "river_width": 16,
+            "river_depth": 2,
+            "flow_speed": 1.2,
+            "river_path": [
+              [
+                119600,
+                256,
+                110200
+              ],
+              [
+                119850,
+                256,
+                110380
+              ],
+              [
+                120100,
+                256,
+                110300
+              ],
+              [
+                120350,
+                256,
+                110180
+              ],
+              [
+                120600,
+                256,
+                110300
+              ]
+            ],
+            "shallow_color": [
+              0.13,
+              0.43,
+              0.39,
+              0.48
+            ],
+            "deep_color": [
+              0.025,
+              0.12,
+              0.18,
+              0.92
+            ],
+            "absorption_distance": 5,
+            "roughness": 0.13,
+            "wave_amplitude": 0.035,
+            "wave_length": 3.2,
+            "wave_speed": 0.4,
+            "foam_width": 0.5,
+            "foam_strength": 0.2
+          }
         },
         {
           "id": "scatter",
@@ -327,13 +389,13 @@
           }
         },
         {
-          "id": "valleys_field_output_field",
+          "id": "valleys_field_stream_field",
           "from": {
             "node": "valleys",
             "port": "field"
           },
           "to": {
-            "node": "biomes",
+            "node": "stream",
             "port": "field"
           }
         },
@@ -369,6 +431,28 @@
             "node": "output",
             "port": "instances"
           }
+        },
+        {
+          "id": "stream_field_biomes_field",
+          "from": {
+            "node": "stream",
+            "port": "field"
+          },
+          "to": {
+            "node": "biomes",
+            "port": "field"
+          }
+        },
+        {
+          "id": "stream_water_output_water",
+          "from": {
+            "node": "stream",
+            "port": "water"
+          },
+          "to": {
+            "node": "output",
+            "port": "water"
+          }
         }
       ]
     },
@@ -379,7 +463,7 @@
         "biome": "rock",
         "priority": 100,
         "slope": [
-          36,
+          55,
           90
         ]
       },
@@ -388,7 +472,7 @@
         "biome": "snow",
         "priority": 90,
         "elevation": [
-          2400,
+          5000,
           10000
         ],
         "slope": [
@@ -401,7 +485,7 @@
         "biome": "rock",
         "priority": 80,
         "elevation": [
-          1750,
+          4000,
           10000
         ]
       }

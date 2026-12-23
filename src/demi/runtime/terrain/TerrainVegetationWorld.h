@@ -39,8 +39,13 @@ public:
                          TerrainVegetationResidency::Load source,
                          std::string ownerId, std::string paletteId,
                          std::filesystem::path projectDirectory = {});
-  [[nodiscard]] bool update(World &world, std::span<const Demand> demand,
-                            RuntimePrefabService *prefabs, std::string &error);
+  // `retained` keys are kept loaded (without being re-published) when their
+  // prepared data is already resident, so a moving camera does not visibly
+  // unload cells it just left. Cells only enter residency through `demand`.
+  [[nodiscard]] bool update(
+      World &world, std::span<const Demand> demand,
+      RuntimePrefabService *prefabs, std::string &error,
+      std::span<const TerrainVegetationCellKey> retained = {});
   [[nodiscard]] bool clear(World &world, RuntimePrefabService *prefabs,
                            std::string &error);
   // After clear has removed live ownership, drain cancelled CPU work without

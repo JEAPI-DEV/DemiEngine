@@ -11,5 +11,8 @@ struct FoliageVolumeDraw3D {
   float roughness = .8F;
   std::size_t sourceInstances = 0;
   bool aggregate = false;
+  // Positive fraction in (0, 1) dissolves the tile in over still-visible
+  // source geometry; zero draws it fully opaque.
+  float dither = 0.0F;
 };
 } // namespace demi::runtime::render

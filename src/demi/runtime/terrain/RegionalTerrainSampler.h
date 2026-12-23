@@ -21,7 +21,7 @@ struct TerrainPalette;
 struct TerrainRegionStreamingSettings {
   double lodDistanceRatio = 2;
   std::size_t maximumResidentBytes = 128U * 1024U * 1024U;
-  std::size_t maximumPendingJobs = 2;
+  std::size_t maximumPendingJobs = 4;
   std::uint32_t vegetationCellSamples = 128;
   double vegetationRadius = 512;
   // A separate, sparse canopy layer prevents long tree views from requesting

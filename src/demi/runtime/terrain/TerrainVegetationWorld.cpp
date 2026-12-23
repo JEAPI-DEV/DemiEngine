@@ -111,15 +111,16 @@ TerrainVegetationWorld::TerrainVegetationWorld(
   }
 }
 
-bool TerrainVegetationWorld::update(World &world,
-                                    std::span<const Demand> demand,
-                                    RuntimePrefabService *prefabs,
-                                    std::string &error) {
+bool TerrainVegetationWorld::update(
+    World &world, std::span<const Demand> demand,
+    RuntimePrefabService *prefabs, std::string &error,
+    std::span<const TerrainVegetationCellKey> retained) {
   error.clear();
   try {
     const auto *root = findEntity(world, ownerId_);
     if (!root || !root->enabled) {
       demand = {};
+      retained = {};
     }
     std::vector<TerrainVegetationResidency::Demand> requests;
     std::set<std::tuple<std::int64_t, std::int64_t, std::uint8_t>> wanted;
@@ -137,6 +138,14 @@ bool TerrainVegetationWorld::update(World &world,
         throw std::invalid_argument(
             "Invalid or duplicate vegetation cell demand");
       }
+    }
+    for (const TerrainVegetationCellKey &key : retained) {
+      if (wanted.contains(std::tuple{key.x, key.z, key.layer}) ||
+          residency_.find(key) == nullptr) {
+        continue;
+      }
+      requests.push_back({key, 8U * 1024U * 1024U});
+      wanted.emplace(key.x, key.z, key.layer);
     }
 
     std::erase_if(failures_, [&](const auto &failure) {

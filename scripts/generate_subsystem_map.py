@@ -548,6 +548,15 @@ footer { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line)
     </div>
   </section>
 
+  <section class="card" id="moving-camera">
+    <h2>Moving-camera 2560×1440 validation</h2>
+    <p class="muted small" id="moving-note"></p>
+    <table>
+      <thead><tr><th>Metric</th><th>Result</th></tr></thead>
+      <tbody id="moving-rows"></tbody>
+    </table>
+  </section>
+
   <section class="card">
     <h2>Every subsystem</h2>
     <p class="muted small">Fan-in = number of source groups that include this group.
@@ -992,6 +1001,11 @@ document.getElementById('wins').innerHTML = DATA.performance.rows.map(r =>
 document.getElementById('wins-note').textContent = DATA.performance.note;
 initialDetailsMarkup = details.innerHTML;
 
+document.getElementById('moving-note').textContent = DATA.moving.note;
+document.getElementById('moving-rows').innerHTML = DATA.moving.metrics.map(row =>
+  '<tr><td>' + row.label + '</td><td class="num">' + row.value + '</td></tr>'
+).join('');
+
 const sccs = document.getElementById('sccs');
 if (DATA.sccs.length === 0) sccs.textContent = 'No multi-group cycles.';
 for (const component of DATA.sccs) {
@@ -1043,6 +1057,42 @@ def main() -> int:
             {"label": "terrain_3d — startup wall time", "before": "5.903 s", "after": "5.018 s", "change": "−15%"},
             {"label": "terrain_3d — Prefab.prepare_instance (3 calls)", "before": "764.5 ms", "after": "248.9 ms", "change": "−67%"},
             {"label": "terrain_3d — Asset.registry_load (one call)", "before": "173.2 ms", "after": "173.3 ms", "change": "unchanged per call; 2-3 extra calls removed"},
+        ],
+    }
+    data["moving"] = {
+        "note": "2560x1440 moving orbit on the RTX 3070 Ti Laptop GPU (XWayland, Vulkan, "
+                "Linux Release): camera orbits 400 m at 35 m above raycast green rolling Alpine "
+                "hills while rotating toward the center. Final scene uses Poly Haven Tree Small 02 "
+                "and Island Tree 02 plus understory. Software-Vulkan control measured 5.95 FPS "
+                "(llvmpipe); the RTX result is 19.11 FPS median (52.34 ms). Remaining hardware "
+                "limits are CPU render preparation (43.3 ms: 5 render views, per-tree instance "
+                "preparation) plus 24.0 ms GPU time.",
+        "metrics": [
+            {"label": "Viewport / GPU", "value": "2560 x 1440 / NVIDIA RTX 3070 Ti Laptop (0x10de/0x24a0)"},
+            {"label": "Frames / moving / foliage-active moving", "value": "839 / 544 / 539"},
+            {"label": "FPS median / p5 / min with forest", "value": "19.11 / 15.82 / 4.49"},
+            {"label": "FPS range across final RTX captures (median)", "value": "18.59 - 20.52"},
+            {"label": "Frame interval median / p95", "value": "52.34 / 63.19 ms"},
+            {"label": "Frame.total median / p95", "value": "51.16 / 62.05 ms"},
+            {"label": "Frame.update median", "value": "7.30 ms"},
+            {"label": "Render.total median", "value": "43.50 ms"},
+            {"label": "Render.prepare_cpu median", "value": "43.33 ms"},
+            {"label": "Graphics.gpu median / p95", "value": "23.98 / 29.45 ms"},
+            {"label": "GPU main view median / p95", "value": "19.82 / 22.91 ms"},
+            {"label": "Renderer3D.extract_view median (5 views)", "value": "17.88 ms"},
+            {"label": "Renderer3D.directional_shadow median", "value": "19.00 ms"},
+            {"label": "Renderer3D.submit_meshes median", "value": "12.59 ms"},
+            {"label": "Renderer3D.foliage.prepare median / p95", "value": "0.08 / 0.31 ms"},
+            {"label": "Scene triangles / shadow triangles (median)", "value": "4.89M / 6.45M"},
+            {"label": "Scene batches / shadow batches (median)", "value": "431 / 501"},
+            {"label": "Foliage ready sources (max)", "value": "109"},
+            {"label": "Foliage total tiles (max)", "value": "23,075"},
+            {"label": "Selected mid VoxelTiles / represented instances (max)", "value": "29,169 / 29,169"},
+            {"label": "Selected far AggregateTiles (max)", "value": "0 (400 m orbit stays in mid-tier range)"},
+            {"label": "GPU atlas / charged resident bytes (max)", "value": "16 MiB / 105.8 MiB"},
+            {"label": "Admission budget / tile budget misses", "value": "22.91 GiB / 0"},
+            {"label": "Scene asset change", "value": "Poly Haven Tree Small 02 + Island Tree 02 green leaf maps, re-baked green impostor atlas, green rolling-hill terrain, denser grass and understory (wildflowers, shrubs, sorrel)"},
+            {"label": "Software-Vulkan 1440p control", "value": "5.95 FPS median, 167.99 ms frame interval"},
         ],
     }
     OUTPUT.write_text(build_html(data), encoding="utf-8")

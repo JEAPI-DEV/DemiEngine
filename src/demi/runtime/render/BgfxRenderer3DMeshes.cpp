@@ -320,22 +320,156 @@ bool BgfxRenderer3D::submitVisibleMeshes(
               texture.handle && !texture.srgbDecoded ? 1.F : 0.F;
           return texture;
         };
-        const auto queueSurfaceInstances = [&](const GpuMesh3D &gpu,
-                                               TextureHandle texture) {
-          const bool sharedStaticInstances =
-              (source ? source->instances != nullptr
-                      : entity.hasComponent<MeshInstances3DComponent>()) &&
-              !player && dents.empty() && !fade && !surface.transparent() &&
-              !(material && material->program);
-          if (!sharedStaticInstances) {
+        const auto queueSurfaceInstances =
+            [&](const GpuMesh3D &gpu, TextureHandle texture,
+                const PreparedMeshDraw3D &drawPrepared,
+                const ModelSectionKey &batchKey) {
+              const bool sharedStaticInstances =
+                  (source ? source->instances != nullptr
+                          : entity.hasComponent<MeshInstances3DComponent>()) &&
+                  !player && dents.empty() && !fade &&
+                  !drawPrepared.surface.transparent() &&
+                  !(material && material->program);
+              if (!sharedStaticInstances) {
+                return false;
+              }
+              const auto group = instanceGroups.addSurface(
+                  gpu, texture, *mesh, material, drawPrepared, pbr,
+                  *modelMatrix,
+                  section && !visible.drawAllSections ? section->firstIndex : 0,
+                  section && !visible.drawAllSections ? section->indexCount
+                                                      : UINT32_MAX);
+              preparedGroups[&entity].emplace(batchKey, group);
+              return true;
+            };
+        const auto submitModel =
+            [&](const std::string &model, const float dither) -> bool {
+          const auto cached = modelMeshes_.find(model);
+          if (cached == modelMeshes_.end()) {
+            error = "No migrated GPU model is loaded for " + model + ".";
             return false;
           }
-          const auto group = instanceGroups.addSurface(
-              gpu, texture, *mesh, material, prepared, pbr, *modelMatrix,
-              section && !visible.drawAllSections ? section->firstIndex : 0,
-              section && !visible.drawAllSections ? section->indexCount
-                                                  : UINT32_MAX);
-          preparedGroups[&entity].emplace(surfaceKey, group);
+          const auto lighting = modelUnlit_.find(model);
+          const bool drawUnlit =
+              (lighting != modelUnlit_.end() && lighting->second) ||
+              (material != nullptr && material->unlit);
+          PreparedMeshDraw3D drawPrepared(
+              *mesh, material,
+              fade ? std::optional<float>(fade->value) : std::nullopt,
+              drawUnlit,
+              shadowPass || (frame.pass == BgfxCameraPass3D::OpaqueDepth),
+              frame.camera.debugMode == "overdraw", meshProgram, dither);
+          const CachedMesh *drawMesh = cached->second.get();
+          const GpuSkinnedMesh3D *gpuSkin = nullptr;
+          const std::vector<float> *skinPalette = nullptr;
+          if (player != nullptr) {
+            const auto animated = dynamicMeshes_.find(entity.id);
+            if (animated == dynamicMeshes_.end()) {
+              error =
+                  entity.id + ": Animated mesh preparation did not complete.";
+              return false;
+            }
+            if (!animated->second->skinPalette.empty()) {
+              gpuSkin = cached->second->gpuSkin.get();
+              skinPalette = &animated->second->skinPalette;
+              if (!gpuSkin) {
+                error = "GPU skin geometry is unavailable for " + model;
+                return false;
+              }
+            } else {
+              if (!animated->second->gpu.valid()) {
+                error = entity.id + ": CPU skin geometry is unavailable.";
+                return false;
+              }
+              drawMesh = animated->second.get();
+            }
+          }
+          const GpuMesh3D *drawGpu = &drawMesh->gpu;
+          std::uint32_t indexMultiplier = 1;
+          if (!dents.empty() && player == nullptr) {
+            const auto &rest = cached->second->restGeometry;
+            const auto *deformed = deformedMeshes_.get(
+                entity.id, model, 0, rest.positions, rest.uvs, rest.indices,
+                rest.colors, dents, error);
+            if (!deformed) {
+              return false;
+            }
+            drawGpu = &deformed->gpu;
+            indexMultiplier = deformed->indexMultiplier;
+          }
+          const bool drawSectionRange = section && !visible.drawAllSections;
+          const auto firstIndex =
+              drawSectionRange ? section->firstIndex * indexMultiplier : 0;
+          const auto indexCount = drawSectionRange
+                                      ? section->indexCount * indexMultiplier
+                                      : UINT32_MAX;
+          std::string textureId = mesh->texture;
+          if (textureId.empty() && material != nullptr) {
+            textureId = material->albedoTexture;
+          }
+          const TextureView2D texture =
+              materialTexture(textureId, colorSemantic);
+          drawPrepared.metalRough[3] =
+              texture.handle && !texture.srgbDecoded ? 1.F : 0.F;
+          if (!textureId.empty() && !texture.handle) {
+            error = "Missing material colour texture: " + textureId;
+            return false;
+          }
+          const TextureHandle resolvedTexture =
+              texture.handle ? texture.handle : whiteTexture_;
+          bool submitted = false;
+          const bool canBatch = dither == 0.0F;
+          if (gpuSkin) {
+            if (!skinProgram) {
+              error = "PBR skinned shader is unavailable on this device";
+              return false;
+            }
+            drawPrepared.fillUniforms(lightingUniforms, material, drawUniforms);
+            drawUniforms.front().values = drawPrepared.builtinSurfaceTint;
+            drawUniforms.push_back({.handle = skinMatricesUniform_,
+                                    .values = *skinPalette,
+                                    .count = static_cast<std::uint16_t>(
+                                        skinPalette->size() / 16)});
+            drawUniforms.push_back(
+                {.handle = skinImportUniform_,
+                 .values = animatedModels_.at(model).importTransform});
+            submitted = gpuSkin->draw(meshPbr_, frame.viewId, skinProgram,
+                                      resolvedTexture, meshSampler_,
+                                      *modelMatrix, state, drawUniforms, error,
+                                      firstIndex, indexCount);
+            if (submitted) {
+              ++bufferedDraws;
+              bufferedTriangles +=
+                  (drawSectionRange ? indexCount : gpuSkin->indexCount()) / 3;
+            }
+          } else if (canBatch &&
+                     queueSurfaceInstances(
+                         *drawGpu, resolvedTexture, drawPrepared,
+                         ModelSectionKey{&model, visible.materialSection})) {
+            submitted = true;
+          } else if (canBatch && player == nullptr && material == nullptr &&
+                     dents.empty() && !surface.transparent() && !fade) {
+            instanceGroups.add(*drawGpu, resolvedTexture,
+                               drawPrepared.builtinSurfaceTint,
+                               drawPrepared.metalRough, drawUnlit,
+                               *modelMatrix);
+            submitted = true;
+          } else {
+            drawPrepared.fillUniforms(lightingUniforms, material, drawUniforms);
+            submitted = drawGpu->draw(
+                meshPbr_, frame.viewId, program, resolvedTexture, meshSampler_,
+                *modelMatrix, state, error, drawUniforms, firstIndex,
+                indexCount);
+            if (submitted) {
+              ++bufferedDraws;
+              bufferedTriangles +=
+                  (drawSectionRange ? indexCount : drawGpu->indexCount()) / 3U;
+            }
+          }
+          if (!submitted) {
+            error = "Could not queue 3D geometry for entity " + entity.id + ".";
+            return false;
+          }
           return true;
         };
         bool queued = false;
@@ -363,7 +497,7 @@ bool BgfxRenderer3D::submitVisibleMeshes(
             return false;
           }
           const auto resolved = texture.handle ? texture.handle : whiteTexture_;
-          if (queueSurfaceInstances(*gpu, resolved)) {
+          if (queueSurfaceInstances(*gpu, resolved, prepared, surfaceKey)) {
             queued = true;
           } else if (!material && !surface.transparent() && !fade) {
             instanceGroups.add(*gpu, resolved, builtinSurfaceTint, metalRough,
@@ -472,7 +606,7 @@ bool BgfxRenderer3D::submitVisibleMeshes(
           const bool drawSectionRange = section && !visible.drawAllSections;
           const auto resolvedTexture =
               texture.handle ? texture.handle : whiteTexture_;
-          if (queueSurfaceInstances(*drawMesh, resolvedTexture)) {
+          if (queueSurfaceInstances(*drawMesh, resolvedTexture, prepared, surfaceKey)) {
             queued = true;
           } else {
             prepared.fillUniforms(lightingUniforms, material, drawUniforms);
@@ -491,113 +625,20 @@ bool BgfxRenderer3D::submitVisibleMeshes(
             }
           }
         } else if (!selectedModel.empty()) {
-          const auto cached = modelMeshes_.find(selectedModel);
-          if (cached == modelMeshes_.end()) {
-            error =
-                "No migrated GPU model is loaded for " + selectedModel + ".";
-            return false;
-          }
-          const CachedMesh *drawMesh = cached->second.get();
-          const GpuSkinnedMesh3D *gpuSkin = nullptr;
-          const std::vector<float> *skinPalette = nullptr;
-          if (player != nullptr) {
-            const auto animated = dynamicMeshes_.find(entity.id);
-            if (animated == dynamicMeshes_.end()) {
-              error =
-                  entity.id + ": Animated mesh preparation did not complete.";
+          const bool crossfade =
+              !shadowPass && lod.blendModel != nullptr &&
+              !lod.blendModel->empty();
+          if (!crossfade) {
+            if (!submitModel(selectedModel, 0.0F))
               return false;
-            }
-            if (!animated->second->skinPalette.empty()) {
-              gpuSkin = cached->second->gpuSkin.get();
-              skinPalette = &animated->second->skinPalette;
-              if (!gpuSkin) {
-                error = "GPU skin geometry is unavailable for " + selectedModel;
-                return false;
-              }
-            } else {
-              if (!animated->second->gpu.valid()) {
-                error = entity.id + ": CPU skin geometry is unavailable.";
-                return false;
-              }
-              drawMesh = animated->second.get();
-            }
-          }
-          const GpuMesh3D *drawGpu = &drawMesh->gpu;
-          std::uint32_t indexMultiplier = 1;
-          if (!dents.empty() && player == nullptr) {
-            const auto &rest = cached->second->restGeometry;
-            const auto *deformed = deformedMeshes_.get(
-                entity.id, selectedModel, 0, rest.positions, rest.uvs,
-                rest.indices, rest.colors, dents, error);
-            if (!deformed) {
-              return false;
-            }
-            drawGpu = &deformed->gpu;
-            indexMultiplier = deformed->indexMultiplier;
-          }
-          const bool drawSectionRange = section && !visible.drawAllSections;
-          const auto firstIndex =
-              drawSectionRange ? section->firstIndex * indexMultiplier : 0;
-          const auto indexCount = drawSectionRange
-                                      ? section->indexCount * indexMultiplier
-                                      : UINT32_MAX;
-          // Match primitive meshes: an entity texture overrides material and
-          // embedded model albedo. Keep it in the instancing key below as well.
-          std::string textureId = mesh->texture;
-          if (textureId.empty() && material != nullptr) {
-            textureId = material->albedoTexture;
-          }
-          const TextureView2D texture = resolveColorTexture(textureId);
-          if (!textureId.empty() && !texture.handle) {
-            error = "Missing material colour texture: " + textureId;
-            return false;
-          }
-          const TextureHandle resolvedTexture =
-              texture.handle ? texture.handle : whiteTexture_;
-          if (gpuSkin) {
-            if (!skinProgram) {
-              error = "PBR skinned shader is unavailable on this device";
-              return false;
-            }
-            // GPU skinning uses the built-in lit program even when a material
-            // also provides a custom program for static geometry.
-            prepared.fillUniforms(lightingUniforms, material, drawUniforms);
-            drawUniforms.front().values = builtinSurfaceTint;
-            drawUniforms.push_back({.handle = skinMatricesUniform_,
-                                    .values = *skinPalette,
-                                    .count = static_cast<std::uint16_t>(
-                                        skinPalette->size() / 16)});
-            drawUniforms.push_back(
-                {.handle = skinImportUniform_,
-                 .values = animatedModels_.at(selectedModel).importTransform});
-            queued = gpuSkin->draw(meshPbr_, frame.viewId, skinProgram,
-                                   resolvedTexture, meshSampler_, *modelMatrix,
-                                   state, drawUniforms, error, firstIndex,
-                                   indexCount);
-            if (queued) {
-              ++bufferedDraws;
-              bufferedTriangles +=
-                  (drawSectionRange ? indexCount : gpuSkin->indexCount()) / 3;
-            }
-          } else if (queueSurfaceInstances(*drawGpu, resolvedTexture)) {
-            queued = true;
-          } else if (player == nullptr && material == nullptr &&
-                     dents.empty() && !surface.transparent() && !fade) {
-            instanceGroups.add(*drawGpu, resolvedTexture, builtinSurfaceTint,
-                               metalRough, modelUnlit, *modelMatrix);
-            queued = true;
           } else {
-            prepared.fillUniforms(lightingUniforms, material, drawUniforms);
-            queued =
-                drawGpu->draw(meshPbr_, frame.viewId, program, resolvedTexture,
-                              meshSampler_, *modelMatrix, state, error,
-                              drawUniforms, firstIndex, indexCount);
-            if (queued) {
-              ++bufferedDraws;
-              bufferedTriangles +=
-                  (drawSectionRange ? indexCount : drawGpu->indexCount()) / 3U;
-            }
+            if (lod.blend < 1.0F &&
+                !submitModel(*lod.blendModel, 1.0F - lod.blend))
+              return false;
+            if (lod.blend > 0.0F && !submitModel(selectedModel, -lod.blend))
+              return false;
           }
+          continue;
         } else {
           const auto *gpu = primitiveMesh(mesh->shape, error);
           if (!gpu) {
@@ -615,7 +656,7 @@ bool BgfxRenderer3D::submitVisibleMeshes(
           }
           const TextureHandle resolvedTexture =
               texture.handle ? texture.handle : whiteTexture_;
-          if (queueSurfaceInstances(*gpu, resolvedTexture)) {
+          if (queueSurfaceInstances(*gpu, resolvedTexture, prepared, surfaceKey)) {
             queued = true;
           } else if (material == nullptr && !surface.transparent() && !fade) {
             instanceGroups.add(*gpu, resolvedTexture, builtinSurfaceTint,

@@ -14,6 +14,7 @@ public:
   MeshBounds3D bounds;
   std::array<float, 4> grid{};
   std::array<float, 4> atlasCoordinates{};
+  std::array<unsigned, 4> atlasRectangle{};
 
 private:
   FoliageBrickAtlas3D &atlas_;

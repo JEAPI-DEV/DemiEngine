@@ -1,11 +1,17 @@
 {
+  "attribution": "Derived from the CC0 Poly Haven tree art in demi.environment.woodland.",
   "dependencies": [],
   "format_version": 1,
   "generated_output": "../../../../generated/assets/terrain/alpine/tree_near/tree_near.gltf",
   "id": "asset://terrain/alpine/tree_near",
   "importer": "gltf-model",
   "importer_version": 1,
+  "license": "LICENSE.txt",
   "settings": {
+    "licence": {
+      "redistributable": true,
+      "spdx": "CC0-1.0"
+    },
     "model_import": {
       "format_version": 1,
       "import_animations": false,
@@ -16,15 +22,9 @@
       "root_node": "flatten",
       "source_forward": "+z",
       "source_up": "+y"
-    },
-    "licence": {
-      "spdx": "CC0-1.0",
-      "redistributable": true
     }
   },
   "source": "tree_near.gltf",
-  "source_hash": "fnv1a64:7623a27834b069e0",
-  "type": "Model3D",
-  "license": "LICENSE.txt",
-  "attribution": "Derived from the CC0 Poly Haven tree art in demi.environment.woodland."
+  "source_hash": "fnv1a64:3c989c9000fbdc83",
+  "type": "Model3D"
 }

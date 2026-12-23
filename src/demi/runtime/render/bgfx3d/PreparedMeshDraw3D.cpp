@@ -5,7 +5,8 @@ namespace demi::runtime::render {
 
 MeshDrawSurface3D::MeshDrawSurface3D(const MeshRendererComponent &mesh,
                                      const MaterialBinding *material,
-                                     std::optional<float> fade, bool isUnlit)
+                                     std::optional<float> fade, bool isUnlit,
+                                     float lodDither)
     : surface(resolveMeshSurface3D(mesh, material, fade)),
       surfaceTint{mesh.color.r, mesh.color.g, mesh.color.b,
                   mesh.color.a * fade.value_or(1.0F) * surface.opacity},
@@ -14,7 +15,8 @@ MeshDrawSurface3D::MeshDrawSurface3D(const MeshRendererComponent &mesh,
                          surfaceTint[2] * surface.baseColor[2],
                          surfaceTint[3] * surface.baseColor[3]},
       metalRough(surface.shaderParameters()),
-      alphaCutoff{material ? material->alphaCutoff : 0.0F, 0, 0, 0},
+      alphaCutoff{material ? material->alphaCutoff : 0.0F, lodDither,
+                   lodDither != 0.0F ? 1.0F : 0.0F, 0.0F},
       unlit(isUnlit) {
   if (unlit) {
     metalRough[2] = 1.0F;
@@ -25,9 +27,11 @@ PreparedMeshDraw3D::PreparedMeshDraw3D(const MeshRendererComponent &mesh,
                                        const MaterialBinding *material,
                                        std::optional<float> fade, bool unlit,
                                        bool depthOnly, bool overdraw,
-                                       ProgramHandle defaultProgram)
-    : PreparedMeshDraw3D(MeshDrawSurface3D(mesh, material, fade, unlit),
-                         material, depthOnly, overdraw, defaultProgram) {}
+                                       ProgramHandle defaultProgram,
+                                       float lodDither)
+    : PreparedMeshDraw3D(
+          MeshDrawSurface3D(mesh, material, fade, unlit, lodDither),
+          material, depthOnly, overdraw, defaultProgram) {}
 
 PreparedMeshDraw3D::PreparedMeshDraw3D(const MeshDrawSurface3D &inputs,
                                        const MaterialBinding *material,

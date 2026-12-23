@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "id": "prefab://terrain/alpine_tree_island",
+  "name": "Island Tree 02 (Poly Haven green accent tree)",
+  "entities": [
+    {
+      "id": "tree",
+      "name": "Island Tree 02",
+      "components": {
+        "Transform3D": {},
+        "MeshRenderer": {
+          "model": "asset://terrain/alpine/tree_island",
+          "cull_distance": 0,
+          "casts_shadows": true,
+          "color": [1, 1, 1, 1]
+        }
+      }
+    }
+  ]
+}

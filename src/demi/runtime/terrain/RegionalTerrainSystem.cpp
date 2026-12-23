@@ -14,6 +14,7 @@
 #include "demi/runtime/terrain/RegionalTerrainVegetation.h"
 #include "demi/runtime/terrain/TerrainMeshBuilder.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
+#include "demi/runtime/terrain/TerrainWaterMesh.h"
 #include "demi/runtime/terrain/TerrainWorld.h"
 #include <algorithm>
 #include <array>
@@ -112,6 +113,11 @@ PatchCache::Loaded preparePatch(const RegionalTerrainSampler &sampler,
     entity->setComponent(RegionSurface{root.id, session});
     ids.push_back(entity->id);
     world->entities.push_back(std::move(*entity));
+  }
+  for (auto &water : buildTerrainWaterMeshes(patchOwner, tile.field, stop)) {
+    water.setComponent(RegionSurface{root.id, session});
+    ids.push_back(water.id);
+    world->entities.push_back(std::move(water));
   }
   if (stop.stop_requested()) {
     throw std::runtime_error("Regional patch preparation cancelled");
@@ -487,7 +493,7 @@ struct RegionalTerrainSystem::Impl {
   };
   explicit Impl(Options value) : options(value) {}
   Options options;
-  JobSystem jobs{2};
+  JobSystem jobs{std::max<std::size_t>(2, JobSystem::defaultWorkerCount())};
   std::map<std::string, std::unique_ptr<Region>> regions;
   std::vector<std::unique_ptr<Region>> retired;
   std::uint64_t serial = 0;
@@ -678,7 +684,7 @@ struct RegionalTerrainSystem::Impl {
       }
       if (region->vegetation &&
           !region->vegetation->update(world, local, prefabs, error,
-                                      region->initialReady)) {
+                                      region->initialReady, localForward)) {
         throw std::runtime_error(error);
       }
       if (region->vegetation) {

@@ -68,6 +68,16 @@ vec3 encodeColor(vec3 color)
                step(vec3(0.0031308), color));
 }
 
+// Ordered screen-space threshold in [0, 1) for dithered LOD crossfades.
+float orderedDitherThreshold(vec2 position)
+{
+    vec2 cell = floor(position);
+    float coarse = fract(cell.x * 0.5 + cell.y * cell.y * 0.75);
+    vec2 halfCell = floor(cell * 0.5);
+    float fine = fract(halfCell.x * 0.5 + halfCell.y * halfCell.y * 0.75);
+    return fine * 0.25 + coarse;
+}
+
 #ifdef DEMI_TERRAIN
 // Palette colours use the same transfer functions as ordinary mesh materials.
 #include "demi_terrain_material.sh"
@@ -315,6 +325,22 @@ void main()
         discard;
     }
 #endif
+    // Optional dithered LOD crossfade. u_alphaCutoff.z enables the test;
+    // positive y keeps the low threshold fraction, negative y keeps the high
+    // fraction. Zero disables it, matching ordinary draws.
+    if (u_alphaCutoff.z > 0.5)
+    {
+        float threshold = orderedDitherThreshold(gl_FragCoord.xy);
+        if (u_alphaCutoff.y > 0.0)
+        {
+            if (threshold >= u_alphaCutoff.y)
+                discard;
+        }
+        else if (threshold < 1.0 + u_alphaCutoff.y)
+        {
+            discard;
+        }
+    }
 
     if (u_debugMode.x > 7.5)
     {

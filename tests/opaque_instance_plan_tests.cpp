@@ -189,6 +189,16 @@ void identicalSurfaceOverridesShareBatches(GpuResources &resources) {
   b.materialNumbers["foliage_transmission"] = .2F;
   const auto different = batch.addSurface(mesh, {}, b, &material, second, true, identity, 0, 3);
   assert(different != one && batch.groupCount() == 2);
+  // LOD crossfade dither values are part of the group identity, while equal
+  // dither values keep batching.
+  MeshDrawSurface3D ditherIn(a, &material, {}, false, 0.5F);
+  MeshDrawSurface3D ditherInAgain(b, &material, {}, false, 0.5F);
+  MeshDrawSurface3D ditherOut(a, &material, {}, false, -0.5F);
+  const auto inOne = batch.addSurface(mesh, {}, a, &material, ditherIn, true, identity, 0, 3);
+  const auto inTwo = batch.addSurface(mesh, {}, a, &material, ditherInAgain, true, identity, 0, 3);
+  const auto out = batch.addSurface(mesh, {}, a, &material, ditherOut, true, identity, 0, 3);
+  assert(inOne == inTwo && inOne != one && out != inOne &&
+         batch.groupCount() == 4);
 }
 
 } // namespace

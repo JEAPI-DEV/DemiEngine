@@ -4,7 +4,11 @@
 
 #include "demi/runtime/terrain/TerrainEvaluation.h"
 #include "demi/runtime/terrain/TerrainGraph.h"
+#include "demi/runtime/terrain/TerrainGraphExecutor.h"
 #include "demi/runtime/terrain/TerrainGraphNodeEvaluation.h"
+#include "demi/runtime/terrain/TerrainGenerator.h"
+#include "demi/runtime/terrain/TerrainWater.h"
+#include "demi/runtime/terrain/TerrainWaterAuthoring.h"
 #include "demi/runtime/terrain/TerrainGraphPointMath.h"
 #include "demi/runtime/terrain/TerrainGraphSpatialMasks.h"
 
@@ -102,6 +106,7 @@ struct RegionalTerrainSampler::Impl {
   std::size_t output = 0;
   bool scatter = false;
   std::unique_ptr<TerrainBiomeRuleEvaluator> biomeRules;
+  TerrainWaterAuthoring waterAuthoring;
 
   explicit Impl(TerrainRegionConfig config) : settings(std::move(config)) {
     const auto &value = settings;
@@ -170,12 +175,12 @@ struct RegionalTerrainSampler::Impl {
             "Regional graph recipe: painted biome overlays require coordinated "
             "surface preparation");
     const auto graph = TerrainGraph::parse(value.recipe.graph);
-    for (const auto &link : graph.links) {
-      if (link.to.node == graph.output && link.to.port == "water") {
-        throw std::invalid_argument("Node " + graph.output + ", port " +
-                                    link.to.port +
-                                    ": regional point sampling cannot discard "
-                                    "connected water/instance output");
+    for (const auto &id : graph.executionOrder()) {
+      const auto &node = *graph.node(id);
+      if (node.type == "water") {
+        waterAuthoring.authored = true;
+        waterAuthoring.bodies.push_back(parseTerrainWaterBodyParameters(
+            terrainGraphNodeParameters(node), node.id));
       }
     }
     if (const auto *instances = graph.input(graph.output, "instances")) {
@@ -237,7 +242,7 @@ struct RegionalTerrainSampler::Impl {
           }
           compiled.amount = parameters.at("amount").get<double>();
         } else if (authored.type == "output" || authored.type == "biomes" ||
-                   authored.type == "scatter") {
+                   authored.type == "scatter" || authored.type == "water") {
           compiled.kind = Kind::Pass;
           compiled.first = input("field");
         } else {
@@ -326,6 +331,38 @@ struct RegionalTerrainSampler::Impl {
       }
     }
     return scratch[output];
+  }
+
+  void applyWater(HeightField &field, std::stop_token stop) const {
+    if (!waterAuthoring.authored || waterAuthoring.bodies.empty())
+      return;
+    // Water bodies are authored in terrain-local coordinates while a patch
+    // field spans the patch origin..origin+size. Translate a copy into patch
+    // space before carving so each patch owns only its own water footprint.
+    TerrainWaterAuthoring local = waterAuthoring;
+    const Vec2 offset = field.projectionOrigin;
+    for (auto &body : local.bodies) {
+      body.center.x -= offset.x;
+      body.center.y -= offset.y;
+      for (auto &point : body.riverPath) {
+        point.x -= offset.x;
+        point.z -= offset.y;
+      }
+      for (auto &point : body.boundary) {
+        point.x -= offset.x;
+        point.y -= offset.y;
+      }
+    }
+    auto carved = carveTerrainWater(field, local, nullptr, stop);
+    if (!carved || carved->dropped != 0)
+      throw std::runtime_error("Regional water could not be carved");
+    field.heights = carved->carvedHeights;
+    if (!TerrainGenerator::recomputeTerrainNormals(field, stop))
+      throw std::runtime_error("Regional water normals could not be computed");
+    auto artifacts = std::make_shared<TerrainGraphArtifacts>();
+    artifacts->water = std::move(local);
+    artifacts->waterResult = std::move(*carved);
+    field.graphArtifacts = std::move(artifacts);
   }
 
   Vec3 normal(double x, double z, std::span<float> scratch) const {
@@ -481,6 +518,7 @@ RegionalTerrainSampler::sampleTile(TerrainRegionTileRequest request,
       field.exclusions.set(index, impl_->base->evaluation.exclusion(local));
     }
   }
+  impl_->applyWater(field, stop);
   for (int z = 0; z < field.cellsZ;) {
     const int depth = std::min(settings.recipe.chunkCells, field.cellsZ - z);
     for (int x = 0; x < field.cellsX;) {
@@ -571,6 +609,7 @@ RegionalTerrainSampler::samplePatch(TerrainRegionPatchKey key,
       stitchPoint(i, cells, 1, 0);
     }
   }
+  impl_->applyWater(field, stop);
   field.chunks.push_back({0, 0, cells, cells});
   return tile;
 }

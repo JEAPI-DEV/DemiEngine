@@ -16,6 +16,7 @@ struct FoliageVolumeStatistics3D {
   std::size_t totalTiles = 0;
   std::size_t uploadedTiles = 0;
   std::size_t tileUploadsThisPresentation = 0;
+  std::size_t tileEvictionsThisPresentation = 0;
   std::size_t budgetMisses = 0;
 };
 

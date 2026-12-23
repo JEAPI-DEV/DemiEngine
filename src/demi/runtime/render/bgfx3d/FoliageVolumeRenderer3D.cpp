@@ -14,19 +14,64 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <numbers>
 #include <stdexcept>
 #include <stop_token>
+#if defined(__unix__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
 
 namespace demi::runtime::render {
 namespace {
-constexpr std::size_t DefaultResidentBytes = 1024U * 1024U * 1024U;
+constexpr std::size_t FallbackResidentBytes = 1024U * 1024U * 1024U;
 constexpr std::size_t PreparationReserve = 16U * 1024U * 1024U;
 constexpr std::size_t UploadBytesPerPresentation = 4U * 1024U * 1024U;
 constexpr float MaximumProjectedError = 1.5F;
+constexpr float BlendProjectedError = MaximumProjectedError * 1.5F;
+// Small groups use the shared instanced VoxelTile; unique aggregate bricks are
+// only worthwhile once they replace a meaningful number of source instances.
+constexpr std::size_t MinimumAggregateInstances = 16;
+
+// Projected-error coverage: 1 at or below the switch error, fading to 0 at
+// the wider crossfade threshold.
+float tierCoverage(const float error) {
+  if (error <= MaximumProjectedError)
+    return 1.0F;
+  if (error >= BlendProjectedError)
+    return 0.0F;
+  return (BlendProjectedError - error) /
+         (BlendProjectedError - MaximumProjectedError);
+}
+float transitionDither(const float coverage) {
+  return std::min(std::round(coverage * 16.0F) / 16.0F, 15.0F / 16.0F);
+}
+
+// The foliage cache allocates on demand, so its limit is an admission cap, not
+// an eager reservation. Reserve a quarter of physical RAM (at least 1 GiB) for
+// the OS and other programs and allow foliage to grow into the rest.
+std::size_t defaultFoliageResidentBytes() {
+#if defined(__unix__) || defined(__APPLE__)
+  const long pages = sysconf(_SC_PHYS_PAGES);
+  const long pageSize = sysconf(_SC_PAGE_SIZE);
+  if (pages > 0 && pageSize > 0) {
+    const std::uint64_t total =
+        static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(pageSize);
+    const std::uint64_t reserve =
+        std::max<std::uint64_t>(1024ULL * 1024ULL * 1024ULL, total / 4ULL);
+    if (total > reserve)
+      return static_cast<std::size_t>(total - reserve);
+  }
+#endif
+  return FallbackResidentBytes;
+}
 
 bool same(Vec3 a, Vec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+bool sameTransform(const WorldTransform3D &a, const WorldTransform3D &b) {
+  return same(a.position, b.position) && same(a.rotation, b.rotation) &&
+         same(a.scale, b.scale);
+}
 float scaleOf(const WorldTransform3D &transform) {
   return std::max({std::abs(transform.scale.x), std::abs(transform.scale.y),
                    std::abs(transform.scale.z)});
@@ -45,25 +90,29 @@ float radiusOf(const MeshBounds3D &bounds, const WorldTransform3D &transform) {
 float distanceTo(Vec3 a, Vec3 b) {
   return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
-bool visible(const MeshBounds3D &bounds, const WorldTransform3D &transform,
-             const BgfxCameraFrame3D &frame) {
-  MeshRendererComponent mesh;
-  mesh.hasBounds = true;
-  mesh.boundsMin = bounds.minimum;
-  mesh.boundsMax = bounds.maximum;
-  return meshBoundsVisible3D(mesh, transform, frame);
-}
-float pixelsPerUnit(const BgfxCameraFrame3D &camera, float distance) {
-  const auto height = effectiveModelLodPixelHeight3D(camera);
-  if (height == 0) {
-    return std::numeric_limits<float>::infinity();
+struct LodProjection3D {
+  float height = 0;
+  float tangent = 0;
+  float orthographicSize = 1;
+  bool perspective = true;
+  float pixelsPerUnit(const float distance) const {
+    if (height == 0) {
+      return std::numeric_limits<float>::infinity();
+    }
+    if (!perspective) {
+      return height / std::max(orthographicSize, .0001F);
+    }
+    return height /
+           (2 * std::max(tangent, .0001F) * std::max(distance, .0001F));
   }
-  if (!camera.camera.perspective) {
-    return height / std::max(camera.camera.orthographicSize, .0001F);
-  }
-  const float tangent =
-      std::tan(camera.camera.fov * std::numbers::pi_v<float> / 360.F);
-  return height / (2 * std::max(tangent, .0001F) * std::max(distance, .0001F));
+};
+LodProjection3D lodProjection(const BgfxCameraFrame3D &camera) {
+  return {
+      .height = static_cast<float>(effectiveModelLodPixelHeight3D(camera)),
+      .tangent = std::tan(camera.camera.fov * std::numbers::pi_v<float> / 360.F),
+      .orthographicSize = camera.camera.orthographicSize,
+      .perspective = camera.camera.perspective,
+  };
 }
 } // namespace
 
@@ -81,13 +130,25 @@ struct FoliageVolumeRenderer3D::State {
     std::unique_ptr<FoliageVoxelBrick3D> gpu;
     bool visited = false;
   };
+  struct PreparedCopy {
+    WorldTransform3D transform;
+    Vec3 sphereCenter;
+    float sphereRadius = 0;
+    float scale = 1;
+  };
   struct Entry {
     std::uint64_t revision = 0;
     Vec3 meshSize;
     std::shared_ptr<Prototype> prototype;
+    std::vector<PreparedCopy> preparedCopies;
+    WorldTransform3D preparedOwner{};
+    Vec3 preparedMeshSize;
+    std::uint64_t preparedPresentation = 0;
+    bool preparedValid = false;
     std::shared_ptr<Work> work;
     FoliageTileHierarchy3D hierarchy;
     std::vector<std::unique_ptr<FoliageVoxelBrick3D>> meshes;
+    std::vector<std::uint64_t> lastUsed;
     std::size_t bytes = PreparationReserve;
     bool visited = false;
     bool ready = false;
@@ -101,9 +162,10 @@ struct FoliageVolumeRenderer3D::State {
   std::uint64_t presentation = 0;
   std::size_t uploadedBytesThisPresentation = 0;
   std::size_t tileUploadsThisPresentation = 0;
+  std::size_t tileEvictionsThisPresentation = 0;
   std::size_t tileBudgetMisses = 0;
   bool enabled = true;
-  std::size_t maximumResidentBytes = DefaultResidentBytes;
+  std::size_t maximumResidentBytes = FallbackResidentBytes;
   std::uint64_t registry = 0;
   std::map<std::string, Entry, std::less<>> entries;
   std::map<const FoliageVoxelVolume3D *, std::shared_ptr<Prototype>> prototypes;
@@ -113,12 +175,39 @@ struct FoliageVolumeRenderer3D::State {
     return bytes <= UploadBytesPerPresentation &&
            uploadedBytesThisPresentation + bytes <= UploadBytesPerPresentation;
   }
+  bool evictOneTile() {
+    Entry *oldestEntry = nullptr;
+    std::size_t oldestIndex = 0;
+    std::uint64_t oldestStamp = std::numeric_limits<std::uint64_t>::max();
+    for (auto &[id, entry] : entries) {
+      (void)id;
+      for (std::size_t index = 0; index < entry.meshes.size(); ++index) {
+        if (!entry.meshes[index])
+          continue;
+        const std::uint64_t stamp =
+            index < entry.lastUsed.size() ? entry.lastUsed[index] : 0;
+        if (stamp < oldestStamp) {
+          oldestStamp = stamp;
+          oldestEntry = &entry;
+          oldestIndex = index;
+        }
+      }
+    }
+    if (oldestEntry == nullptr || oldestStamp >= presentation)
+      return false;
+    oldestEntry->meshes[oldestIndex].reset();
+    ++tileEvictionsThisPresentation;
+    return true;
+  }
   [[nodiscard]] const FoliageVoxelBrick3D *uploadTile(Entry &entry,
                                                       const std::size_t index) {
     if (index >= entry.meshes.size())
       return nullptr;
-    if (entry.meshes[index])
+    if (entry.meshes[index]) {
+      if (index < entry.lastUsed.size())
+        entry.lastUsed[index] = presentation;
       return entry.meshes[index].get();
+    }
     auto &volume = entry.hierarchy.nodes[index].volume;
     if (!volume)
       return nullptr;
@@ -127,25 +216,33 @@ struct FoliageVolumeRenderer3D::State {
       ++tileBudgetMisses;
       return nullptr;
     }
-    std::string error;
-    auto gpu = std::make_unique<FoliageVoxelBrick3D>(atlas);
-    if (!gpu->upload(*volume, error)) {
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      std::string error;
+      auto gpu = std::make_unique<FoliageVoxelBrick3D>(atlas);
+      if (gpu->upload(*volume, error)) {
+        uploadedBytesThisPresentation += bytes;
+        ++tileUploadsThisPresentation;
+        entry.meshes[index] = std::move(gpu);
+        if (index < entry.lastUsed.size())
+          entry.lastUsed[index] = presentation;
+        return entry.meshes[index].get();
+      }
+      if (attempt == 0 && evictOneTile()) {
+        continue;
+      }
       deviceLog(deviceLogMessage(
           "render", "Foliage tile upload deferred: " + error));
       ++tileBudgetMisses;
       return nullptr;
     }
-    uploadedBytesThisPresentation += bytes;
-    ++tileUploadsThisPresentation;
-    entry.meshes[index] = std::move(gpu);
-    volume.reset();
-    return entry.meshes[index].get();
+    return nullptr;
   }
 };
 
 FoliageVolumeRenderer3D::FoliageVolumeRenderer3D(GpuResources &resources,
                                                  JobSystem &jobs)
     : state_(std::make_unique<State>(resources, jobs)), boundsMesh_(resources) {
+  state_->maximumResidentBytes = defaultFoliageResidentBytes();
   const auto *override = std::getenv("DEMI_FOLIAGE_VOXELS");
   state_->enabled = override == nullptr || std::string_view(override) != "0";
   state_->enabled = state_->enabled && resources.shaderBackend() != "opengles";
@@ -213,6 +310,7 @@ FoliageVolumeRenderer3D::statistics() const {
         ++result.uploadedTiles;
   }
   result.tileUploadsThisPresentation = state_->tileUploadsThisPresentation;
+  result.tileEvictionsThisPresentation = state_->tileEvictionsThisPresentation;
   result.budgetMisses = state_->tileBudgetMisses;
   return result;
 }
@@ -226,6 +324,7 @@ bool FoliageVolumeRenderer3D::beginPresentation(
   ++state.presentation;
   state.uploadedBytesThisPresentation = 0;
   state.tileUploadsThisPresentation = 0;
+  state.tileEvictionsThisPresentation = 0;
   state.tileBudgetMisses = 0;
   if (!state.enabled) {
     return true;
@@ -285,7 +384,9 @@ bool FoliageVolumeRenderer3D::beginPresentation(
       }
     }
     if (existing == state.entries.end()) {
-      if (pending >= 2 ||
+      const std::size_t pendingLimit =
+          std::max<std::size_t>(2, state.jobs.workerCount());
+      if (pending >= pendingLimit ||
           charged + PreparationReserve > state.maximumResidentBytes) {
         ++budgetMisses;
         continue;
@@ -405,8 +506,10 @@ bool FoliageVolumeRenderer3D::beginPresentation(
       entry.hierarchy = std::move(result.hierarchy);
       charged = charged - entry.bytes + actualBytes;
       entry.bytes = actualBytes;
-      // Tiles stay CPU-owned and upload only when the camera selects them.
+      // Tiles stay CPU-owned and upload only when the camera selects them;
+      // evicted GPU bricks can be re-uploaded from the retained volume.
       entry.meshes.resize(entry.hierarchy.nodes.size());
+      entry.lastUsed.assign(entry.hierarchy.nodes.size(), 0);
       entry.work.reset();
       entry.ready = true;
     }
@@ -439,11 +542,49 @@ bool FoliageVolumeRenderer3D::select(
                    mesh.color.g * surface.baseColor[1],
                    mesh.color.b * surface.baseColor[2], 1};
   const auto camera = lodCamera.lodPosition.value_or(lodCamera.position);
+  const auto projection = lodProjection(lodCamera);
+  const SceneFrustum3D frustum(frame);
   const auto &hierarchy = entry.hierarchy;
+  const auto &prototype = *entry.prototype->volume;
+  if (!entry.preparedValid ||
+      entry.preparedPresentation != state_->presentation ||
+      !sameTransform(entry.preparedOwner, owner) ||
+      !same(entry.preparedMeshSize, mesh.size)) {
+    const auto boundsCenter = centerOf(prototype.bounds);
+    const auto boundsHalf = Vec3{
+        (prototype.bounds.maximum.x - prototype.bounds.minimum.x) * .5F,
+        (prototype.bounds.maximum.y - prototype.bounds.minimum.y) * .5F,
+        (prototype.bounds.maximum.z - prototype.bounds.minimum.z) * .5F};
+    entry.preparedCopies.resize(hierarchy.transforms.size());
+    for (std::size_t index = 0; index < hierarchy.transforms.size();
+         ++index) {
+      auto transform =
+          composeWorldTransform3D(owner, hierarchy.transforms[index]);
+      transform.scale = {transform.scale.x * mesh.size.x,
+                          transform.scale.y * mesh.size.y,
+                          transform.scale.z * mesh.size.z};
+      const auto scaledHalf = Vec3{
+          boundsHalf.x * transform.scale.x,
+          boundsHalf.y * transform.scale.y,
+          boundsHalf.z * transform.scale.z};
+      entry.preparedCopies[index] = {
+          .transform = transform,
+          .sphereCenter = transformPoint3D(transform, boundsCenter),
+          .sphereRadius = std::sqrt(scaledHalf.x * scaledHalf.x +
+                                     scaledHalf.y * scaledHalf.y +
+                                     scaledHalf.z * scaledHalf.z),
+          .scale = scaleOf(transform),
+      };
+    }
+    entry.preparedOwner = owner;
+    entry.preparedMeshSize = mesh.size;
+    entry.preparedPresentation = state_->presentation;
+    entry.preparedValid = true;
+  }
   ordinaryCopies.clear();
   const auto visit = [&](auto &&self, std::size_t index) -> void {
     const auto &node = hierarchy.nodes[index];
-    if (!visible(node.bounds, owner, frame)) {
+    if (!frustum.visible(node.bounds, owner)) {
       return;
     }
     const auto center = transformPoint3D(owner, centerOf(node.bounds));
@@ -456,17 +597,29 @@ bool FoliageVolumeRenderer3D::select(
     const bool crossesCullBoundary =
         mesh.cullDistance > 0 && distance + radius >= mesh.cullDistance;
     const float error = node.geometricError * scaleOf(owner) *
-                        pixelsPerUnit(lodCamera, nearest);
-    if (node.count > 1 && !crossesCullBoundary &&
-        error <= MaximumProjectedError) {
+                        projection.pixelsPerUnit(nearest);
+    const float aggregateCoverage =
+        node.count >= MinimumAggregateInstances && !crossesCullBoundary
+            ? tierCoverage(error)
+            : 0.0F;
+    if (aggregateCoverage >= 1.0F) {
       if (const FoliageVoxelBrick3D *brick =
               state_->uploadTile(entry, index)) {
         draws.push_back({brick, owner, tint, surface.roughness, node.count,
-                         true});
+                         true, 0.0F});
         return;
       }
       // Residency is still catching up; use finer ready levels this frame so
       // the forest never disappears while a tile uploads.
+    } else if (aggregateCoverage > 0.0F) {
+      // Crossfade: keep finer geometry/source visible underneath while the
+      // aggregate tile dissolves in over it.
+      if (const FoliageVoxelBrick3D *brick =
+              state_->uploadTile(entry, index)) {
+        draws.push_back(
+            {brick, owner, tint, surface.roughness, node.count, true,
+             transitionDither(aggregateCoverage)});
+      }
     }
     if (!node.leaf) {
       self(self, node.left);
@@ -476,30 +629,31 @@ bool FoliageVolumeRenderer3D::select(
     for (std::size_t offset = node.first; offset < node.first + node.count;
          ++offset) {
       const auto copy = hierarchy.order[offset];
-      auto transform =
-          composeWorldTransform3D(owner, hierarchy.transforms[copy]);
+      const State::PreparedCopy &prepared = entry.preparedCopies[copy];
+      const auto &transform = prepared.transform;
       if (mesh.cullDistance > 0 &&
           distanceTo(camera, transform.position) >= mesh.cullDistance) {
         continue;
       }
-      transform.scale = {transform.scale.x * mesh.size.x,
-                         transform.scale.y * mesh.size.y,
-                         transform.scale.z * mesh.size.z};
-      const auto &volume = *entry.prototype->volume;
-      if (!visible(volume.bounds, transform, frame)) {
+      if (!frustum.visibleSphere(prepared.sphereCenter,
+                                  prepared.sphereRadius)) {
         continue;
       }
-      const auto prototypeCenter =
-          transformPoint3D(transform, centerOf(volume.bounds));
-      const auto nearDistance = std::max(distanceTo(camera, prototypeCenter) -
-                                             radiusOf(volume.bounds, transform),
-                                         0.F);
-      const float prototypeError = volume.geometricError * scaleOf(transform) *
-                                   pixelsPerUnit(lodCamera, nearDistance);
-      if (prototypeError <= MaximumProjectedError &&
-          entry.prototype->gpu) {
+      const auto nearDistance =
+          std::max(distanceTo(camera, prepared.sphereCenter) -
+                        prepared.sphereRadius,
+                    0.F);
+      const float prototypeError = prototype.geometricError * prepared.scale *
+                                   projection.pixelsPerUnit(nearDistance);
+      const float voxelCoverage = tierCoverage(prototypeError);
+      if (voxelCoverage >= 1.0F && entry.prototype->gpu) {
         draws.push_back({entry.prototype->gpu.get(), transform, tint,
-                         surface.roughness, 1, false});
+                         surface.roughness, 1, false, 0.0F});
+      } else if (voxelCoverage > 0.0F && entry.prototype->gpu) {
+        draws.push_back({entry.prototype->gpu.get(), transform, tint,
+                         surface.roughness, 1, false,
+                         transitionDither(voxelCoverage)});
+        ordinaryCopies.push_back(copy);
       } else {
         ordinaryCopies.push_back(copy);
       }
@@ -518,6 +672,7 @@ bool FoliageVolumeRenderer3D::submit(
   batches_.reset();
   std::size_t aggregateTiles = 0;
   std::size_t voxelInstances = 0;
+  std::size_t transitionTiles = 0;
   std::size_t representedInstances = 0;
   FoliageBrickBindings3D bindings(commands, gridUniform_, rayUniform_,
                                   atlasUniform_, frame);
@@ -528,6 +683,7 @@ bool FoliageVolumeRenderer3D::submit(
     groups[draw.brick].push_back(&draw);
     aggregateTiles += draw.aggregate ? 1U : 0U;
     voxelInstances += draw.aggregate ? 0U : 1U;
+    transitionTiles += draw.dither > 0.0F ? 1U : 0U;
     representedInstances += draw.sourceInstances;
   }
   if (frame.pass == BgfxCameraPass3D::Color) {
@@ -536,6 +692,8 @@ bool FoliageVolumeRenderer3D::submit(
                               aggregateTiles);
     RuntimeProfiler::setGauge("Renderer3D.foliage.voxel_tiles",
                               voxelInstances);
+    RuntimeProfiler::setGauge("Renderer3D.foliage.transition_tiles",
+                              transitionTiles);
     RuntimeProfiler::setGauge("Renderer3D.foliage.represented_instances",
                               representedInstances);
     RuntimeProfiler::setGauge("Renderer3D.foliage.total_tiles",
@@ -547,6 +705,9 @@ bool FoliageVolumeRenderer3D::submit(
     RuntimeProfiler::setGauge(
         "Renderer3D.foliage.tile_uploads_this_presentation",
         residency.tileUploadsThisPresentation);
+    RuntimeProfiler::setGauge(
+        "Renderer3D.foliage.tile_evictions_this_presentation",
+        residency.tileEvictionsThisPresentation);
     RuntimeProfiler::setGauge("Renderer3D.foliage.tile_budget_misses",
                               residency.budgetMisses);
   }
@@ -556,18 +717,34 @@ bool FoliageVolumeRenderer3D::submit(
   for (const auto &[brick, group] : groups) {
     batches_.reset();
     bindings.bind(*brick);
-    for (const auto *draw : group) {
-      const auto &bounds = brick->bounds;
-      const WorldTransform3D box{centerOf(bounds),
+    const auto &bounds = brick->bounds;
+    const WorldTransform3D box{centerOf(bounds),
                                  {},
                                  {bounds.maximum.x - bounds.minimum.x,
                                   bounds.maximum.y - bounds.minimum.y,
                                   bounds.maximum.z - bounds.minimum.z}};
+    std::array<float, 4> lastTint{};
+    float lastRoughness = -1.0F;
+    float lastDither = -1.0F;
+    std::size_t lastGroup = 0;
+    bool hasLast = false;
+    for (const auto *draw : group) {
+      const std::array<float, 4> tint{draw->tint.r, draw->tint.g,
+                                       draw->tint.b, 1.0F};
       const auto transform = composeWorldTransform3D(draw->transform, box);
-      batches_.add(boundsMesh_, brick->texture,
-                   {draw->tint.r, draw->tint.g, draw->tint.b, 1},
-                   {0, draw->roughness, 0, 0}, false,
-                   composeMeshTransform3D(transform, {1, 1, 1}));
+      const auto matrix = composeMeshTransform3D(transform, {1, 1, 1});
+      if (hasLast && lastTint == tint &&
+          lastRoughness == draw->roughness && lastDither == draw->dither) {
+        batches_.appendTransform(lastGroup, matrix);
+      } else {
+        lastGroup = batches_.add(boundsMesh_, brick->texture, tint,
+                                  {0, draw->roughness, 0, 0}, false, matrix,
+                                  draw->dither);
+        lastTint = tint;
+        lastRoughness = draw->roughness;
+        lastDither = draw->dither;
+        hasLast = true;
+      }
     }
     if (!batches_.flush(bindings, frame.viewId,
                         frame.outputAnalyticDepth ? voxelDepthProgram_

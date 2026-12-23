@@ -821,6 +821,46 @@ bool meshBoundsVisible3D(const MeshRendererComponent &mesh,
          sphereVisible(worldBounds(mesh, transform, {}), frame);
 }
 
+namespace {
+Sphere transformedBoundsSphere(const MeshBounds3D &bounds,
+                                 const WorldTransform3D &transform) {
+  const Vec3 center{(bounds.minimum.x + bounds.maximum.x) * .5F,
+                     (bounds.minimum.y + bounds.maximum.y) * .5F,
+                     (bounds.minimum.z + bounds.maximum.z) * .5F};
+  const Vec3 half{(bounds.maximum.x - bounds.minimum.x) * .5F *
+                       transform.scale.x,
+                   (bounds.maximum.y - bounds.minimum.y) * .5F *
+                       transform.scale.y,
+                   (bounds.maximum.z - bounds.minimum.z) * .5F *
+                       transform.scale.z};
+  return {transformPoint3D(transform, center),
+          std::sqrt(math::dot(half, half))};
+}
+} // namespace
+
+bool boundsVisible3D(const MeshBounds3D &bounds,
+                     const WorldTransform3D &transform,
+                     const BgfxCameraFrame3D &frame) {
+  return ViewFrustum(frame).visible(transformedBoundsSphere(bounds, transform));
+}
+
+struct SceneFrustum3D::Impl {
+  explicit Impl(const BgfxCameraFrame3D &frame) : frustum(frame) {}
+  ViewFrustum frustum;
+};
+
+SceneFrustum3D::SceneFrustum3D(const BgfxCameraFrame3D &frame)
+    : impl_(std::make_unique<Impl>(frame)) {}
+SceneFrustum3D::~SceneFrustum3D() = default;
+bool SceneFrustum3D::visible(const MeshBounds3D &bounds,
+                             const WorldTransform3D &transform) const {
+  return impl_->frustum.visible(transformedBoundsSphere(bounds, transform));
+}
+bool SceneFrustum3D::visibleSphere(const Vec3 center,
+                                   const float radius) const {
+  return impl_->frustum.visible({center, radius});
+}
+
 bool terrainChunkVisible3D(const PreparedTerrainChunkLod &chunk,
                            const WorldTransform3D &transform,
                            const BgfxCameraFrame3D &frame) {

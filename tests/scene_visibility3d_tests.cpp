@@ -647,6 +647,17 @@ void shadowSamplingFloorPreservesDistanceCullingAndDynamicSources() {
         staticShadowModelLodFloor3D(draw, cascade, shadowPass));
   };
   assert(select(false).level == 0);
+  const auto mediumTransition = select(false, {0, 0, 13});
+  assert(mediumTransition.level == 1 && mediumTransition.blendModel != nullptr);
+  assert(*mediumTransition.blendModel == "asset://high");
+  assert(mediumTransition.blend > 0.5F && mediumTransition.blend < 0.56F);
+  const auto afterMediumTransition = select(false, {0, 0, 15});
+  assert(afterMediumTransition.level == 1 &&
+         afterMediumTransition.blendModel == nullptr);
+  const auto lowTransition = select(false, {0, 0, 39});
+  assert(lowTransition.level == 2 && lowTransition.blendModel != nullptr);
+  assert(*lowTransition.blendModel == "asset://medium");
+  assert(lowTransition.blend > 0.17F && lowTransition.blend < 0.19F);
   assert(select(true).level == 2 && !select(true).isCulled);
   assert(select(true, {0, 0, 60}).isCulled);
   assert(select(true, {0, 0, 5}, true).level == 0);

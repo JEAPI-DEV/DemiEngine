@@ -96,24 +96,27 @@ std::size_t MeshInstanceBatch3D::KeyHash::operator()(const Key &key) const {
   return hash;
 }
 
-std::size_t MeshInstanceBatch3D::add(const GpuMesh3D &mesh,
-                                     TextureHandle texture,
-                                     const std::array<float, 4> &tint,
-                                     const std::array<float, 4> &metalRough,
-                                     bool unlit,
-                                     const std::array<float, 16> &transform) {
+std::size_t MeshInstanceBatch3D::add(
+    const GpuMesh3D &mesh, TextureHandle texture,
+    const std::array<float, 4> &tint, const std::array<float, 4> &metalRough,
+    bool unlit, const std::array<float, 16> &transform, float dither) {
   Key key{.mesh = &mesh, .texture = texture, .unlit = unlit};
   for (std::size_t index = 0; index < 4; ++index) {
     key.uniformBits[index] = std::bit_cast<std::uint32_t>(tint[index]);
     key.uniformBits[index + 4] =
         std::bit_cast<std::uint32_t>(metalRough[index]);
   }
+  const std::array<float, 4> alphaCutoff{0.0F, dither,
+                                         dither != 0.0F ? 1.0F : 0.0F, 0.0F};
+  key.uniformBits[8] = std::bit_cast<std::uint32_t>(alphaCutoff[1]);
+  key.uniformBits[9] = std::bit_cast<std::uint32_t>(alphaCutoff[2]);
   const auto [found, inserted] = groupLookup_.try_emplace(key, usedGroups_);
   if (inserted) {
     appendGroup({.mesh = &mesh,
                  .texture = texture,
                  .tint = tint,
                  .metalRough = metalRough,
+                 .alphaCutoff = alphaCutoff,
                  .unlit = unlit});
   }
   appendTransform(found->second, transform);
@@ -148,6 +151,8 @@ std::size_t MeshInstanceBatch3D::addSurface(
     key.uniformBits[index + 4] =
         std::bit_cast<std::uint32_t>(surface.metalRough[index]);
   }
+  key.uniformBits[8] = std::bit_cast<std::uint32_t>(surface.alphaCutoff[1]);
+  key.uniformBits[9] = std::bit_cast<std::uint32_t>(surface.alphaCutoff[2]);
   const auto [found, inserted] = groupLookup_.try_emplace(key, usedGroups_);
   if (inserted) {
     appendGroup({.mesh = &mesh,
@@ -243,6 +248,9 @@ bool MeshInstanceBatch3D::flush(
       uniforms.assign(lightingUniforms.begin(), lightingUniforms.end());
       uniforms.front().values = group.tint;
       uniforms[7].values = metalRough;
+      if (uniforms.size() > 1) {
+        uniforms[1].values = group.alphaCutoff;
+      }
       if (group.unlit) {
         metalRough[2] = 1.F;
         uniforms[3].values = noLight;

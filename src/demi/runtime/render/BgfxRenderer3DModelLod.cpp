@@ -18,6 +18,10 @@ BgfxRenderer3D::ModelLodSelection BgfxRenderer3D::selectModelLod(
   }
   if (!player || selected.level == 0)
     return selected;
+  // Animated LOD pairs need two independent pose caches; keep animated
+  // transitions discrete for now while static models dissolve.
+  selected.blendModel = nullptr;
+  selected.blend = 0.0F;
   // Bone overrides/layers can name bones absent from reduced rigs. Named clips
   // with equal durations are required to preserve the shared playback timeline.
   if (mesh.model.empty() || player->clipName.empty() ||

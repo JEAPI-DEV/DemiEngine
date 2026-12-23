@@ -13,7 +13,7 @@ namespace demi::runtime::render {
 struct MeshDrawSurface3D {
   MeshDrawSurface3D(const MeshRendererComponent &mesh,
                     const MaterialBinding *material, std::optional<float> fade,
-                    bool unlit);
+                    bool unlit, float lodDither = 0.0F);
   void fillUniforms(std::span<const DrawUniformValue> lighting,
                     const MaterialBinding *material,
                     std::vector<DrawUniformValue> &scratch) const;
@@ -35,7 +35,7 @@ struct PreparedMeshDraw3D : MeshDrawSurface3D {
   PreparedMeshDraw3D(const MeshRendererComponent &mesh,
                      const MaterialBinding *material, std::optional<float> fade,
                      bool unlit, bool shadowPass, bool overdraw,
-                     ProgramHandle defaultProgram);
+                     ProgramHandle defaultProgram, float lodDither = 0.0F);
   PreparedMeshDraw3D(const MeshDrawSurface3D &surface,
                      const MaterialBinding *material, bool depthOnly,
                      bool overdraw, ProgramHandle defaultProgram);

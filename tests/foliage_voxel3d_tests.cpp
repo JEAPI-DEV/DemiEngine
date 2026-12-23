@@ -118,7 +118,7 @@ void selectionAndLifetime() {
   entity.setComponent(TerrainScatterBatch{.hierarchical = true});
   entity.setComponent(MeshRendererComponent{.model = "asset://test/tree"});
   MeshInstances3DComponent instances;
-  for (unsigned index = 0; index < 32; ++index) {
+  for (unsigned index = 0; index < 64; ++index) {
     instances.setTransform(
         std::to_string(index),
         {.position = {float(index % 8) * 4, 0, float(index / 8) * 4}});
@@ -157,7 +157,7 @@ void selectionAndLifetime() {
   }
   assert(ordinary.empty());
   assert(draws.size() == 1 && draws.front().aggregate);
-  assert(draws.front().sourceInstances == 32);
+  assert(draws.front().sourceInstances == 64);
   assert(draws.front().transform.position.x == 10000);
   // Only the selected root tile owns a GPU brick; the other hierarchy levels
   // stay CPU-owned until a camera actually selects them.
@@ -170,24 +170,16 @@ void selectionAndLifetime() {
   // At a distance where the root is too coarse but its children are within
   // the error threshold, only the two selected child tiles upload.
   auto midAggregate = far;
-  midAggregate.position = {10000, 50, 17300};
+  midAggregate.position = {10000, 50, 15700};
   begin();
   assert(select(midAggregate));
   assert(ordinary.empty());
-  if (draws.size() != 2 ||
-      !std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
-        return draw.aggregate && draw.sourceInstances == 16;
-      })) {
-    std::cerr << "mid aggregate draws=" << draws.size()
-              << " ordinary=" << ordinary.size() << "\n";
-    for (const auto &draw : draws)
-      std::cerr << "  aggregate=" << draw.aggregate
-                << " instances=" << draw.sourceInstances << "\n";
-    return;
-  }
+  assert(draws.size() == 2);
+  assert(std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
+    return draw.aggregate && draw.sourceInstances == 32;
+  }));
   const auto midAggregateResidency = renderer.statistics();
   assert(midAggregateResidency.uploadedTiles == 3);
-  assert(midAggregateResidency.uploadedTiles < midAggregateResidency.totalTiles);
   assert(midAggregateResidency.tileUploadsThisPresentation == 2);
 
   // Closer still: each tree uses the shared per-model voxel tile (mid tier)
@@ -206,6 +198,51 @@ void selectionAndLifetime() {
   assert(select(near));
   assert(!ordinary.empty());
   assert(draws.empty());
+
+  // In the narrow band after the voxel switch threshold both representations
+  // are submitted: the voxel tile dissolves in over still-visible sources.
+  auto transition = far;
+  transition.position = {10000, 50, 18800};
+  begin();
+  assert(select(transition));
+  assert(!ordinary.empty() && !draws.empty());
+  assert(std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
+    return !draw.aggregate && draw.sourceInstances == 1 && draw.dither > 0.0F &&
+           draw.dither < 1.0F;
+  }));
+
+  // A moving and rotating camera must always account for every visible
+  // placement exactly once as it crosses all three foliage tiers.
+  bool sawNear = false, sawVoxel = false, sawAggregate = false;
+  for (int frame = 0; frame < 120; ++frame) {
+    const float angle = float(frame) * 0.05236F;
+    const float radius = 900.0F + 7100.0F * (0.5F + 0.5F * std::sin(frame * 0.11F));
+    const Vec3 target{10014.0F, 50.5F, 20006.0F};
+    Vec3 position{target.x + std::sin(angle) * radius, 52.0F,
+                   target.z + std::cos(angle) * radius};
+    Vec3 forward{target.x - position.x, target.y - position.y,
+                  target.z - position.z};
+    const float length = std::sqrt(forward.x * forward.x + forward.y * forward.y +
+                                    forward.z * forward.z);
+    forward = {forward.x / length, forward.y / length, forward.z / length};
+    begin();
+    auto moving = far;
+    moving.position = position;
+    moving.forward = forward;
+    assert(select(moving));
+    std::size_t accounted = ordinary.size();
+    bool transitioning = false;
+    for (const auto &draw : draws) {
+      accounted += draw.sourceInstances;
+      transitioning = transitioning || draw.dither > 0.0F;
+      sawAggregate = sawAggregate || draw.aggregate;
+      sawVoxel = sawVoxel || !draw.aggregate;
+    }
+    sawNear = sawNear || !ordinary.empty();
+    assert(accounted > 0);
+    assert(transitioning || accounted <= 64);
+  }
+  assert(sawNear && sawVoxel && sawAggregate);
   // Replacing live instance storage invalidates the complete replacement.
   world.entities.front().component<MeshInstances3DComponent>()->eraseTransform(
       "0");

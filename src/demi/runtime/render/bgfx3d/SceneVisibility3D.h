@@ -115,4 +115,27 @@ extractVisibleMeshes3D(const World &world, const BgfxCameraFrame3D &frame,
                                        const WorldTransform3D &transform,
                                        const BgfxCameraFrame3D &frame);
 
+// Bounds-only visibility for CPU preparation paths that already hold a
+// MeshBounds3D and must not construct a full renderer component per instance.
+[[nodiscard]] bool boundsVisible3D(const MeshBounds3D &bounds,
+                                   const WorldTransform3D &transform,
+                                   const BgfxCameraFrame3D &frame);
+
+// Reusable frustum for culling many prepared bounds against one camera view.
+class SceneFrustum3D {
+public:
+  explicit SceneFrustum3D(const BgfxCameraFrame3D &frame);
+  ~SceneFrustum3D();
+  SceneFrustum3D(const SceneFrustum3D &) = delete;
+  SceneFrustum3D &operator=(const SceneFrustum3D &) = delete;
+
+  [[nodiscard]] bool visible(const MeshBounds3D &bounds,
+                              const WorldTransform3D &transform) const;
+  [[nodiscard]] bool visibleSphere(const Vec3 center, float radius) const;
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
 } // namespace demi::runtime::render
