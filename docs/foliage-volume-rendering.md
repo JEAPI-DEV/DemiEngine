@@ -111,6 +111,72 @@ empty bounds face but in front of the occupied voxel, and analytic MRT depth.
 Shader variants compile for GLSL, GLES and SPIR-V; compilation is not Android
 render qualification.
 
+## Three tiers and on-demand tile residency
+
+The current selection maps the reference's three tiers onto explicit owners:
+
+- **Near — source instances**: when neither a prototype voxel nor an aggregate
+  tile is fine enough, `FoliageVolumeRenderer3D::select` returns the source
+  copies in `ordinaryCopies`; `SceneVisibility3D` draws them through the normal
+  instanced source path.
+- **Mid — VoxelTile**: one per model prototype
+  (`FoliageVolumeRenderer3D::State::Prototype::gpu`). Instances of that model
+  share one GPU brick; `FoliageVolumeDraw3D::aggregate` is false and
+  `sourceInstances == 1`.
+- **Far — AggregateTile**: a `FoliageTileHierarchy3D` ancestor combining its
+  complete membership. `aggregate` is true and `sourceInstances` is the node's
+  placement count. Selecting an ancestor stops the descendant walk.
+
+Hierarchy tiles upload on demand instead of all uploading when a batch is
+prepared. `beginPresentation` uploads only the shared model prototype;
+`select` calls `State::uploadTile` for an aggregate node the first time it is
+actually chosen. Uploads are bounded by `UploadBytesPerPresentation` (4 MiB) per
+presentation. If a tile does not fit or fails to upload, selection falls
+through to its children or to source instances for that frame, so no hole
+appears while residency catches up. The renderer exposes this through
+`FoliageVolumeStatistics3D` and the gauges:
+
+- `Renderer3D.foliage.voxel_tiles` — selected mid-tier per-model voxel tiles
+- `Renderer3D.foliage.aggregate_tiles` — selected far-tier aggregate tiles
+- `Renderer3D.foliage.represented_instances` — placements represented by tiles
+- `Renderer3D.foliage.total_tiles` — hierarchy tiles in ready sources
+- `Renderer3D.foliage.uploaded_tiles` — tiles that currently own GPU bricks
+- `Renderer3D.foliage.tile_uploads_this_presentation` — bricks uploaded this frame
+- `Renderer3D.foliage.tile_budget_misses` — selections deferred by upload budget
+
+`demi-foliage-voxel3d-tests` asserts all three tiers (far aggregate, selected
+child aggregates, mid per-model VoxelTile, near source copies) and that a
+32-tree far selection uploads only the root aggregate (one of seven hierarchy
+tiles), rather than every level eagerly.
+
+## Alpine runtime validation of tile residency
+
+A 6,000-frame Linux Release run under Xvfb/Vulkan at 1280×720 (software
+Vulkan) on `examples/terrain_3d` reached Alpine terrain and canopy publication.
+The initial terrain cover alone took until about frame 2181 under this setup, so
+shorter captures are not foliage evidence. The first foliage-ready frame was
+2213 and the final frame reported:
+
+| Metric | First ready (frame 2213) | Final (frame 5999) |
+| --- | ---: | ---: |
+| Ready foliage sources | 1 | 40 |
+| Total hierarchy tiles | 1,505 | 53,234 |
+| Uploaded GPU tiles | 39 | 3,922 |
+| Mid-tier VoxelTiles selected | 705 | 1,730 |
+| Far-tier AggregateTiles selected | 38 | 3,590 |
+| Instances represented by tiles | 789 | 12,881 |
+| GPU atlas bytes | 16 MiB | 128 MiB |
+| Charged foliage resident bytes | 36.1 MiB | 1,015 MiB |
+| Source/preparation budget misses | 0 | 1 |
+
+Only 3,922 of 53,234 hierarchy tiles (7.4%) ever needed GPU residency for this
+camera, and the 128 MiB atlas held them. The run produced 2.74 million triangles
+per frame and averaged 25.1 ms per frame on software Vulkan; that is a
+functional residency validation, not a GPU performance claim. Raw capture:
+`/tmp/terrain3d-foliage-6000.csv` (temporary local evidence). The per-frame
+scope `Renderer3D.foliage.prepare` stayed below 0.2 ms while 40 sources were
+active.
+
 Still required for the reference's overall system:
 
 1. GPU cluster-level near geometry, culling/compaction and indirect submission;

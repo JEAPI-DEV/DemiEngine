@@ -159,6 +159,48 @@ void selectionAndLifetime() {
   assert(draws.size() == 1 && draws.front().aggregate);
   assert(draws.front().sourceInstances == 32);
   assert(draws.front().transform.position.x == 10000);
+  // Only the selected root tile owns a GPU brick; the other hierarchy levels
+  // stay CPU-owned until a camera actually selects them.
+  const auto farResidency = renderer.statistics();
+  assert(farResidency.totalTiles > 1);
+  assert(farResidency.uploadedTiles == 1);
+  assert(farResidency.uploadedTiles < farResidency.totalTiles);
+  assert(farResidency.tileUploadsThisPresentation == 1);
+
+  // At a distance where the root is too coarse but its children are within
+  // the error threshold, only the two selected child tiles upload.
+  auto midAggregate = far;
+  midAggregate.position = {10000, 50, 17300};
+  begin();
+  assert(select(midAggregate));
+  assert(ordinary.empty());
+  if (draws.size() != 2 ||
+      !std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
+        return draw.aggregate && draw.sourceInstances == 16;
+      })) {
+    std::cerr << "mid aggregate draws=" << draws.size()
+              << " ordinary=" << ordinary.size() << "\n";
+    for (const auto &draw : draws)
+      std::cerr << "  aggregate=" << draw.aggregate
+                << " instances=" << draw.sourceInstances << "\n";
+    return;
+  }
+  const auto midAggregateResidency = renderer.statistics();
+  assert(midAggregateResidency.uploadedTiles == 3);
+  assert(midAggregateResidency.uploadedTiles < midAggregateResidency.totalTiles);
+  assert(midAggregateResidency.tileUploadsThisPresentation == 2);
+
+  // Closer still: each tree uses the shared per-model voxel tile (mid tier)
+  // before falling back to individual source geometry.
+  auto midVoxel = far;
+  midVoxel.position = {10000, 50, 18400};
+  assert(select(midVoxel));
+  assert(ordinary.empty());
+  assert(!draws.empty());
+  assert(std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
+    return !draw.aggregate && draw.sourceInstances == 1;
+  }));
+
   auto near = far;
   near.position = {10016, 51, 19996};
   assert(select(near));

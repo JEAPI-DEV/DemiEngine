@@ -11,6 +11,14 @@
 #include <vector>
 
 namespace demi::runtime::render {
+struct FoliageVolumeStatistics3D {
+  // Total tiles in ready hierarchies and how many currently own GPU bricks.
+  std::size_t totalTiles = 0;
+  std::size_t uploadedTiles = 0;
+  std::size_t tileUploadsThisPresentation = 0;
+  std::size_t budgetMisses = 0;
+};
+
 class FoliageVolumeRenderer3D {
 public:
   using PrototypeResolver =
@@ -25,11 +33,14 @@ public:
       std::span<const MeshInstancePreparation3D::EntitySource> sources,
       const PrototypeResolver &prototypes, std::string &error);
   void clear();
+  [[nodiscard]] FoliageVolumeStatistics3D statistics() const;
+  // Selected aggregate and per-tree voxel tiles upload on first demand,
+  // bounded per presentation. Unselected hierarchy levels keep no GPU brick.
   [[nodiscard]] bool select(const Entity &entity, const WorldTransform3D &owner,
                             const BgfxCameraFrame3D &frame,
                             const BgfxCameraFrame3D &lodCamera,
                             std::vector<std::size_t> &ordinaryCopies,
-                            std::vector<FoliageVolumeDraw3D> &draws) const;
+                            std::vector<FoliageVolumeDraw3D> &draws);
   [[nodiscard]] bool
   submit(std::span<const FoliageVolumeDraw3D> draws, RenderCommands &commands,
          const BgfxCameraFrame3D &frame, SamplerHandle sampler,
