@@ -454,7 +454,19 @@ Acceptance:
 - CPU `FoliageVolumeRenderer3D::select` per-copy loops removed from the frame
   path; `Renderer3D.extract_view` / `directional_shadow` drop accordingly.
 
-### Stage 5 — World-space forest tiles and cooked proxy paging (NOT STARTED)
+### Stage 5 — World-space forest tiles and cooked proxy paging (IN PROGRESS)
+
+Stage 5A implemented (codec foundation):
+- `src/demi/assets/FoliageTileAsset.h/.cpp` defines the versioned, checksummed
+  tile payload (`DMFGTIL1` magic, 96-byte explicit little-endian header,
+  model/instance/order/node/cell sections, FNV-1a 64 trailer) with complete
+  structural validation before publication.
+- `tests/foliage_tile_asset_tests.cpp` and the `demi-foliage-tile-asset-tests`
+  target verify round-trip, deterministic encoding, invalid layouts, corruption
+  rejection, output untouched on failure, and atomic file write/read.
+- Still to build for Stage 5: `FoliageWorldTile3D` cross-model aggregation into
+  stable spatial keys, multi-model `buildFoliageTiles3D` overload, renderer
+  paging integration, and cook/cache output wiring.
 
 Files/owners:
 - New `src/demi/runtime/render/bgfx3d/FoliageWorldTile3D.{h,cpp}` (tile identity,
@@ -588,6 +600,10 @@ Acceptance:
   model/foliage crossfades, on-demand foliage tile residency/free-list/LRU,
   16³ aggregates, 22.91 GiB admission budget, moving-camera 2560×1440 profiler,
   HTML subsystem map. 25 affected tests pass.
+- 2026-12-23 — Explore reports returned for Stage 5 (world tiles/paging),
+  Stage 6 (animated LOD/wind/coverage) and Stage 7 (voxel GI/SSILVB); their
+  designs are captured in the stage sections above. Stage 5A `FoliageTileAsset`
+  codec implemented and tested.
 - 2026-12-23 — Stage 1 shadow-extraction-reuse implemented and verified
   (`ShadowCasterCache3D`, reusable foliage selection preparation, parity tests).
   Committed with this document; 30 affected + 4 smoke tests pass.
