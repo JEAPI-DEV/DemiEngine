@@ -7,6 +7,9 @@ are registered in `tools/package-store/src/Docs.php`.
 
 This directory keeps material that has a different job:
 
+- [Regional foliage volumes](foliage-volume-rendering.md) records real source voxelization,
+  aggregate tile ownership, GPU brick rendering, cache budgets and remaining cluster/GI gates.
+
 - [Neural learning integration](neural-learning-integration.md) records model,
   asset, capture and training ownership, qualification and remaining limits.
 

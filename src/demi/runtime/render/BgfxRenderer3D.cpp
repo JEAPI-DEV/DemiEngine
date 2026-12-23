@@ -62,10 +62,11 @@ BgfxRenderer3D::BgfxRenderer3D(GpuResources &resources,
                  return materialTexture(id, semantic);
                }),
       gpuSkinningRequested_(enableGpuSkinning), deformedMeshes_(resources),
+      foliageVolumes_(resources, extractionJobs_),
       terrainMeshes_(resources), terrainLodResidency_(extractionJobs_),
       terrainGpuFields_(resources, extractionJobs_),
       terrainMaterials_(resources, extractionJobs_), terrainPatches_(resources),
-      foliageGpuProxies_(resources), reliefMeshes_(resources) {}
+      reliefMeshes_(resources) {}
 
 BgfxRenderer3D::~BgfxRenderer3D() { shutdown(); }
 
@@ -264,8 +265,7 @@ void BgfxRenderer3D::shutdown() {
   skinImportUniform_ = {};
   deformedMeshes_.clear();
   terrainPatches_.clear();
-  foliageGpuProxies_.clear();
-  foliageProxyMeshes_.clear();
+  foliageVolumes_.clear();
   terrainGpuFields_.clear();
   terrainMaterials_.clear();
   for (auto *program :
@@ -400,6 +400,15 @@ bool BgfxRenderer3D::renderFrame(const World &world,
   if (frame.updateContent) {
     meshRetention_.collect(
         instancePreparation_.worldSources(world, &extractionJobs_));
+    if (!foliageVolumes_.beginPresentation(world,
+        instancePreparation_.worldSources(world, &extractionJobs_),
+        [this](std::string_view model) {
+          const auto found = modelMeshes_.find(std::string(model));
+          return found == modelMeshes_.end() ? std::shared_ptr<const FoliageVoxelVolume3D>{}
+                                             : found->second->foliageVolume;
+        }, error)) {
+      return false;
+    }
   }
   const auto &lighting =
       frame.lightingOverride ? *frame.lightingOverride : sceneLighting;
@@ -653,7 +662,7 @@ bool BgfxRenderer3D::renderView(const World &world,
                                  ? draw.preparedSource->dents
                                  : entityMeshDents3D(*draw.entity);
           const auto lod = selectModelLod(
-              mesh, player, draw.transform.position, camera, !dents.empty(),
+              mesh, player, draw.transform.position, camera, !dents.empty() || draw.foliageDetailed,
               staticShadowModelLodFloor3D(draw, frame, shadowPass));
           if (lod.isCulled) {
             return nullptr;
@@ -666,6 +675,10 @@ bool BgfxRenderer3D::renderView(const World &world,
         [this](const VisibleMesh3D &draw) {
           return draw.preparedSource &&
                  opaqueInstanceSourceEligible(*draw.preparedSource);
+        },
+        [this, &frame, &lodCamera](const Entity &entity, const WorldTransform3D &owner,
+            std::vector<std::size_t> &copies, std::vector<FoliageVolumeDraw3D> &draws) {
+          return foliageVolumes_.select(entity, owner, frame, lodCamera, copies, draws);
         });
     lastExtractionMilliseconds_ =
         std::chrono::duration<double, std::milli>(

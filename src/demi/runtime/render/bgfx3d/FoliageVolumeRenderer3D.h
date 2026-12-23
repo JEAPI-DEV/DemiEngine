@@ -1,0 +1,52 @@
+#pragma once
+#include "demi/runtime/concurrency/JobSystem.h"
+#include "demi/runtime/render/bgfx3d/BgfxCameraFrame3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVolumeDraw3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.h"
+#include "demi/runtime/render/bgfx3d/MeshInstanceBatch3D.h"
+#include "demi/runtime/render/bgfx3d/MeshInstancePreparation3D.h"
+#include <functional>
+#include <memory>
+#include <span>
+#include <vector>
+
+namespace demi::runtime::render {
+class FoliageVolumeRenderer3D {
+public:
+  using PrototypeResolver =
+      std::function<std::shared_ptr<const FoliageVoxelVolume3D>(
+          std::string_view)>;
+  FoliageVolumeRenderer3D(GpuResources &resources, JobSystem &jobs);
+  ~FoliageVolumeRenderer3D();
+  // Preparation, uploads and retirement happen before any view in a camera's
+  // presentation. Selection never publishes a replacement partway through it.
+  [[nodiscard]] bool beginPresentation(
+      const World &world,
+      std::span<const MeshInstancePreparation3D::EntitySource> sources,
+      const PrototypeResolver &prototypes, std::string &error);
+  void clear();
+  [[nodiscard]] bool select(const Entity &entity, const WorldTransform3D &owner,
+                            const BgfxCameraFrame3D &frame,
+                            const BgfxCameraFrame3D &lodCamera,
+                            std::vector<std::size_t> &ordinaryCopies,
+                            std::vector<FoliageVolumeDraw3D> &draws) const;
+  [[nodiscard]] bool
+  submit(std::span<const FoliageVolumeDraw3D> draws, RenderCommands &commands,
+         const BgfxCameraFrame3D &frame, SamplerHandle sampler,
+         std::span<const DrawUniformValue> lighting, std::uint32_t &drawCount,
+         std::uint32_t &triangles, std::string &error);
+
+private:
+  struct State;
+  std::unique_ptr<State> state_;
+  MeshInstanceBatch3D batches_;
+  GpuMesh3D boundsMesh_;
+  ProgramHandle voxelProgram_;
+  ProgramHandle voxelInstancedProgram_;
+  ProgramHandle voxelDepthProgram_;
+  ProgramHandle voxelInstancedDepthProgram_;
+  UniformHandle gridUniform_;
+  UniformHandle rayUniform_;
+  UniformHandle atlasUniform_;
+};
+} // namespace demi::runtime::render

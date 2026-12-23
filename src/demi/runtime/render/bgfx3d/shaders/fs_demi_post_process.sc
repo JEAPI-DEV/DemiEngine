@@ -29,18 +29,19 @@ vec3 encodeDisplayColor(vec3 color)
 // ordinary UNORM target used by the 3D renderer.
 vec3 toneMapACES(vec3 color)
 {
-    const mat3 inputMatrix = mat3(
-        0.59719, 0.35458, 0.04823,
-        0.07600, 0.90834, 0.01566,
-        0.02840, 0.13383, 0.83777);
-    const mat3 outputMatrix = mat3(
-         1.60475, -0.53108, -0.07367,
-        -0.10208,  1.10813, -0.00605,
-        -0.00327, -0.07276,  1.07602);
-    color = inputMatrix * color;
-    color = color * (color + 0.0245786) - 0.000090537;
-    color /= color * (0.983729 * color + 0.4329510) + 0.238081;
-    return max(outputMatrix * color, vec3(0.0));
+    // Explicit rows avoid matrix-constructor orientation differences between
+    // shader backends. Both transforms preserve the neutral RGB axis.
+    vec3 inputColor = vec3(
+        dot(vec3(0.59719, 0.35458, 0.04823), color),
+        dot(vec3(0.07600, 0.90834, 0.01566), color),
+        dot(vec3(0.02840, 0.13383, 0.83777), color));
+    vec3 numerator = inputColor * (inputColor + 0.0245786) - 0.000090537;
+    vec3 denominator = inputColor * (0.983729 * inputColor + 0.4329510) + 0.238081;
+    vec3 fitted = numerator / denominator;
+    return max(vec3(
+        dot(vec3(1.60475, -0.53108, -0.07367), fitted),
+        dot(vec3(-0.10208, 1.10813, -0.00605), fitted),
+        dot(vec3(-0.00327, -0.07276, 1.07602), fitted)), vec3(0.0));
 }
 
 void main()
@@ -51,6 +52,13 @@ void main()
 #endif
     vec4 source = texture2D(s_postColor, uv) * v_color0;
     source.rgb = underwaterComposite(source.rgb, uv, v_texcoord0);
+    // Presentation for MSAA or render scaling receives display colors that
+    // have already been shaded. Only enabled grading applies the filmic curve.
+    if (u_bloomFade.w < 0.5)
+    {
+        gl_FragColor = source;
+        return;
+    }
     vec3 color = decodeDisplayColor(source.rgb) * exp2(u_colorAdjust.x);
     float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
     color = mix(vec3(luminance), color, u_colorAdjust.z);

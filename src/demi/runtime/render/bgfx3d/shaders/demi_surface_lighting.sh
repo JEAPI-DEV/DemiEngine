@@ -204,22 +204,37 @@ vec4 capturedLinearDepth(vec3 worldPosition)
     return vec4(clamp(depth * u_viewPosition.w, 0.0, 1.0), 0.0, 0.0, 1.0);
 }
 
+#ifdef DEMI_FOLIAGE_VOLUME
+#include "demi_foliage_volume.sh"
+#endif
+
 void main()
 {
+    vec3 surfaceWorldPosition = v_worldPos;
+    vec3 surfaceRelativePosition = v_relativePos;
+    vec3 surfaceVertexNormal = v_normal;
+#ifdef DEMI_FOLIAGE_VOLUME
+    float volumeDepth;
+    vec4 volumeAlbedo = traceFoliageVolume(v_localNormal, v_localPos,
+        v_voxelX, v_voxelY, v_voxelZ, v_voxelRoot,
+        surfaceWorldPosition, surfaceVertexNormal, volumeDepth);
+    gl_FragDepth = volumeDepth;
+    surfaceRelativePosition = surfaceWorldPosition - u_viewPosition.xyz;
+#endif
 #ifdef DEMI_ANALYTIC_DEPTH_OUTPUT
     // The same discard paths below control color and analytic depth coverage.
-    gl_FragData[1] = capturedLinearDepth(v_worldPos);
+    gl_FragData[1] = capturedLinearDepth(surfaceWorldPosition);
 #endif
     // Receiver-plane derivatives require the complete fragment quad. Capture
     // them before per-pixel material culling or alpha cutout discards lanes.
-    vec4 worldPosition = vec4(v_worldPos, 1.0);
+    vec4 worldPosition = vec4(surfaceWorldPosition, 1.0);
 #ifdef DEMI_TERRAIN_OPAQUE
     // Uniform opaque coverage is enforced by raster culling. A shadow caster
     // needs no material lookups or normal-frame derivatives. This branch is
     // draw-uniform, so receiving fragments still have complete derivative quads.
     if (u_debugMode.x > 7.5)
     {
-        gl_FragColor = capturedLinearDepth(v_worldPos);
+        gl_FragColor = capturedLinearDepth(surfaceWorldPosition);
         return;
     }
     if (u_shadowConfig.x < -0.5)
@@ -230,11 +245,11 @@ void main()
 #endif
     // Subtract the view origin before interpolation, not here: absolute-world
     // interpolation loses the small pixel differences on translated scenes.
-    vec3 worldDx = dFdx(v_relativePos);
-    vec3 worldDy = dFdy(v_relativePos);
+    vec3 worldDx = dFdx(surfaceRelativePosition);
+    vec3 worldDy = dFdy(surfaceRelativePosition);
 #ifdef DEMI_TERRAIN
     vec4 surfaceParameters;
-    vec3 receiverNormal = normalize(v_normal);
+    vec3 receiverNormal = normalize(surfaceVertexNormal);
     vec3 lightingNormal;
     float occlusion;
     vec3 emissive;
@@ -242,13 +257,13 @@ void main()
     vec3 localDy = dFdy(v_localPos);
     vec4 albedo = terrainSurface(v_texcoord0, gl_FrontFacing, v_terrainBlend,
         localDx, localDy, worldDx, worldDy, receiverNormal, v_localPos, v_localNormal,
-        length(v_relativePos), surfaceParameters, lightingNormal, occlusion, emissive);
+        length(surfaceRelativePosition), surfaceParameters, lightingNormal, occlusion, emissive);
 #elif defined(DEMI_MESH_PBR)
     vec4 surfaceParameters = u_metalRough;
-    vec3 receiverNormal = pbrNormalize(v_normal, vec3(0.0, 1.0, 0.0));
+    vec3 receiverNormal = pbrNormalize(surfaceVertexNormal, vec3(0.0, 1.0, 0.0));
     // Thin foliage has two visible sides. Orient its shading frame toward the
     // viewer before evaluating reflected and transmitted light.
-    if (u_pbrFoliage.x > 0.0 && dot(receiverNormal, u_viewPosition.xyz - v_worldPos) < 0.0)
+    if (u_pbrFoliage.x > 0.0 && dot(receiverNormal, u_viewPosition.xyz - surfaceWorldPosition) < 0.0)
     {
         receiverNormal = -receiverNormal;
     }
@@ -282,7 +297,11 @@ void main()
     }
 #else
     vec4 surfaceParameters = u_metalRough;
+#ifdef DEMI_FOLIAGE_VOLUME
+    vec4 sampledAlbedo = volumeAlbedo;
+#else
     vec4 sampledAlbedo = texture2D(s_texColor, v_texcoord0);
+#endif
     // Color image variants decode before hardware filtering. Presentation
     // RenderTargets retain display-sRGB contents and need one shader decode.
     vec3 imageColor = u_metalRough.w > 0.5
@@ -301,7 +320,7 @@ void main()
     {
         // Ordinary cutouts and mixed terrain culling already established
         // coverage; no lighting, normal maps or shadow filtering is required.
-        gl_FragColor = capturedLinearDepth(v_worldPos);
+        gl_FragColor = capturedLinearDepth(surfaceWorldPosition);
         return;
     }
     if (u_shadowConfig.x < -0.5)
@@ -313,8 +332,8 @@ void main()
 #if defined(DEMI_MESH_PBR) || defined(DEMI_TERRAIN)
     vec3 normal = lightingNormal;
 #else
-    float normalLength = length(v_normal);
-    vec3 normal = v_normal / max(normalLength, 0.0001);
+    float normalLength = length(surfaceVertexNormal);
+    vec3 normal = surfaceVertexNormal / max(normalLength, 0.0001);
     vec3 receiverNormal = normal;
 #endif
     vec3 directionalVector = -u_lightDirection.xyz;
@@ -348,7 +367,7 @@ void main()
     DEMI_GGX_PRECISION vec3 baseColor = albedo.rgb;
     DEMI_GGX_PRECISION float metallic = clamp(surfaceParameters.x, 0.0, 1.0);
     DEMI_GGX_PRECISION float roughness = clamp(surfaceParameters.y, 0.04, 1.0);
-    DEMI_GGX_PRECISION vec3 toView = u_viewPosition.xyz - v_worldPos;
+    DEMI_GGX_PRECISION vec3 toView = u_viewPosition.xyz - surfaceWorldPosition;
     DEMI_GGX_PRECISION vec3 viewDirection = toView / max(length(toView), 0.0001);
     vec3 lighting = u_ambientColor.rgb +
                     u_lightColor.rgb * u_lightDirection.w * diffuse * visibility;
@@ -384,7 +403,7 @@ void main()
         }
         else
         {
-            vec3 toLight = positionRange.xyz - v_worldPos;
+            vec3 toLight = positionRange.xyz - surfaceWorldPosition;
             float distanceToLight = length(toLight);
             if (distanceToLight >= positionRange.w)
                 continue;

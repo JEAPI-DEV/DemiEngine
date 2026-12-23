@@ -1,0 +1,267 @@
+#include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
+#include "demi/runtime/render/bgfx3d/FoliageBrickBindings3D.h"
+#include "demi/runtime/render/bgfx3d/MeshTransform3D.h"
+#include "demi/runtime/render/bgfx3d/PrimitiveMeshFactory3D.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <cassert>
+#include <iostream>
+
+using namespace demi::runtime;
+using namespace demi::runtime::render;
+
+enum class CaptureMode {
+  Volume,
+  Flat,
+  Occluded,
+  Instanced,
+  Mrt,
+  Perspective,
+  AtlasRectangle
+};
+
+int main() {
+  std::string error;
+  BgfxGraphicsDevice device;
+  assert(device.initialize({.api = GraphicsApi::Vulkan,
+                            .width = 64,
+                            .height = 64,
+                            .vsync = false,
+                            .offscreen = true},
+                           error));
+  auto resources = createBgfxGpuResources();
+  auto commands = createBgfxRenderCommands(*resources, {}, &error);
+  assert(commands);
+  const auto program =
+      resources->createBuiltinProgram(BuiltinProgram::FoliageVoxel3D, error);
+  const auto instancedProgram = resources->createBuiltinProgram(
+      BuiltinProgram::FoliageVoxel3DInstanced, error);
+  const auto depthProgram = resources->createBuiltinProgram(
+      BuiltinProgram::FoliageVoxel3DInstanced, true, error);
+  const auto flatProgram =
+      resources->createBuiltinProgram(BuiltinProgram::VertexColor3D, error);
+  const auto sampler = resources->createSampler("s_texColor", error);
+  const auto grid =
+      resources->createUniform("u_foliageGrid", UniformType::Vec4, 1, error);
+  const auto ray =
+      resources->createUniform("u_foliageRay", UniformType::Vec4, 1, error);
+  const auto atlasUniform =
+      resources->createUniform("u_foliageAtlas", UniformType::Vec4, 1, error);
+  assert(program && flatProgram && sampler && grid && ray);
+  FoliageVoxelVolume3D volume;
+  volume.bounds = {{0, 0, 0}, {2, 2, 2}};
+  volume.cellSize = 1;
+  volume.dimensions = {2, 2, 2};
+  // Empty front slab, occupied back slab, with a genuine hole in its top right.
+  volume.cells = {0, 0, 0, 0, 0xff00ff00U, 0xff00ff00U, 0xff00ff00U, 0};
+  FoliageBrickAtlas3D atlas(*resources);
+  FoliageVoxelBrick3D brick(atlas);
+  assert(brick.upload(volume, error));
+  auto redVolume = volume;
+  for (auto &cell : redVolume.cells) {
+    if (cell != 0) {
+      cell = 0xff0000ffU;
+    }
+  }
+  FoliageVoxelBrick3D redBrick(atlas);
+  assert(redBrick.upload(redVolume, error));
+  assert(redBrick.texture == brick.texture);
+  assert(redBrick.atlasCoordinates != brick.atlasCoordinates);
+  {
+    FoliageBrickAtlas3D temporary(*resources);
+    {
+      FoliageVoxelBrick3D retained(temporary);
+      assert(retained.upload(volume, error));
+      temporary.clear();
+      assert(temporary.residentBytes() > 0);
+    }
+    assert(temporary.residentBytes() == 0);
+    temporary.setMaximumBytes(0);
+    FoliageVoxelBrick3D denied(temporary);
+    assert(!denied.upload(volume, error));
+    assert(!error.empty());
+    error.clear();
+  }
+  std::vector<std::unique_ptr<FoliageVoxelBrick3D>> sharedBricks;
+  for (unsigned i = 0; i < 512; ++i) {
+    auto sample = std::make_unique<FoliageVoxelBrick3D>(atlas);
+    assert(sample->upload(volume, error));
+    assert(sample->texture == brick.texture);
+    sharedBricks.push_back(std::move(sample));
+  }
+
+  PrimitiveMeshData3D cube;
+  assert(createPrimitiveMesh3D("cube", cube));
+  GpuMesh3D bounds(*resources);
+  assert(bounds.upload(cube.positions, cube.textureCoordinates, cube.indices,
+                       0xffffffffU, error));
+  GpuMesh3D occluder(*resources);
+  const std::array<Vec3, 4> quad{
+      {{-1, -1, 10.5F}, {1, -1, 10.5F}, {1, 1, 10.5F}, {-1, 1, 10.5F}}};
+  const std::array<std::uint32_t, 6> indices{0, 1, 2, 0, 2, 3};
+  assert(occluder.upload(quad, {}, indices, 0xff0000ffU, error));
+  const auto target =
+      resources->createRenderTarget({.width = 32, .height = 32}, error);
+  const auto staging = resources->createTexture(
+      {.width = 32, .height = 32, .blitDestination = true, .readback = true},
+      error);
+  assert(target.frameBuffer && staging);
+  const auto linearDepth =
+      resources->createTexture({.width = 32,
+                                .height = 32,
+                                .format = TextureFormat::RGBA8,
+                                .renderTarget = true},
+                               error);
+  const auto depthStaging =
+      resources->createTexture({.width = 32,
+                                .height = 32,
+                                .format = TextureFormat::RGBA8,
+                                .blitDestination = true,
+                                .readback = true},
+                               error);
+  const std::array attachments{target.color, linearDepth, target.depth};
+  const auto mrt = resources->createFrameBuffer(
+      attachments, "Voxel analytic depth regression", error);
+  assert(linearDepth && depthStaging && mrt);
+  std::shared_ptr<TextureReadback> capturedDepth;
+
+  const std::array<const char *, 10> names{
+      "u_tint",         "u_alphaCutoff",  "u_debugMode",    "u_lightDirection",
+      "u_lightColor",   "u_ambientColor", "u_viewPosition", "u_metalRough",
+      "u_shadowConfig", "u_lightData"};
+  std::array<UniformHandle, 10> handles;
+  std::array<std::array<float, 4>, 10> values{};
+  values[0] = {1, 1, 1, 1};
+  values[5] = {1, 1, 1, 1};
+  values[2] = {0, 0, 0, 1};
+  values[6] = {0, 0, 0, .01F};
+  values[7] = {0, .8F, 1, 0}; // Unlit isolates the source voxel's actual RGB.
+  std::array<DrawUniformValue, 10> uniforms;
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    handles[i] =
+        resources->createUniform(names[i], UniformType::Vec4, 1, error);
+    uniforms[i] = {.handle = handles[i], .values = values[i]};
+  }
+  BgfxCameraFrame3D frame;
+  frame.viewportWidth = frame.viewportHeight = 32;
+  frame.camera.perspective = false;
+  frame.camera.orthographicSize = 4;
+  const auto transform =
+      composeMeshTransform3D({{0, 0, 11}, {}, {2, 2, 2}}, {1, 1, 1});
+  const DrawState state{
+      .depthTest = DepthTest::Less, .cull = CullMode::None, .writeDepth = true};
+  const auto capture = [&](CaptureMode mode) {
+    auto captureFrame = frame;
+    captureFrame.camera.perspective = mode == CaptureMode::Perspective;
+    FoliageBrickBindings3D bindings(*commands, grid, ray, atlasUniform,
+                                    captureFrame);
+    bindings.bind(mode == CaptureMode::AtlasRectangle ? redBrick : brick);
+    assert(commands->configureView3D(
+        {.id = 0,
+         .width = 32,
+         .height = 32,
+         .clearRgba = 0x0000ffffU,
+         .farClip = 100,
+         .orthographicSize = 4,
+         .perspective = captureFrame.camera.perspective,
+         .frameBuffer = mode == CaptureMode::Mrt ? mrt : target.frameBuffer,
+         .sequential = true},
+        error));
+    if (mode == CaptureMode::Instanced || mode == CaptureMode::Mrt) {
+      const std::array matrices{
+          transform,
+          composeMeshTransform3D({{1000, 0, 11}, {}, {2, 2, 2}}, {1, 1, 1})};
+      assert(bounds.drawInstanced(
+          bindings, 0,
+          mode == CaptureMode::Mrt ? depthProgram : instancedProgram,
+          brick.texture, sampler, matrices, state, error, uniforms));
+    } else if (mode != CaptureMode::Flat) {
+      assert(bounds.draw(bindings, 0, program, brick.texture, sampler,
+                         transform, state, error, uniforms));
+    }
+    if (mode == CaptureMode::Occluded || mode == CaptureMode::Flat) {
+      assert(occluder.draw(*commands, 0, flatProgram, {}, {},
+                           composeMeshTransform3D({}, {1, 1, 1}), state,
+                           error));
+    }
+    if (mode == CaptureMode::Mrt) {
+      assert(
+          commands->copyTexture(2, linearDepth, depthStaging, 32, 32, error));
+      capturedDepth = resources->readTexture(depthStaging, error);
+      assert(capturedDepth);
+    }
+    assert(commands->copyTexture(1, target.color, staging, 32, 32, error));
+    auto image = resources->readTexture(staging, error);
+    assert(image);
+    for (unsigned i = 0;
+         i < 32 && image->status == TextureReadbackStatus::Pending; ++i) {
+      static_cast<void>(device.endFrame());
+    }
+    assert(image->status == TextureReadbackStatus::Ready);
+    return image;
+  };
+  const auto colorAt = [](const TextureReadback &image, unsigned x,
+                          unsigned y) {
+    const auto offset = (y * image.width + x) * 4;
+    return std::array<unsigned, 3>{
+        std::to_integer<unsigned>(image.pixels[offset]),
+        std::to_integer<unsigned>(image.pixels[offset + 1]),
+        std::to_integer<unsigned>(image.pixels[offset + 2])};
+  };
+  const auto image = capture(CaptureMode::Volume);
+  const auto green = colorAt(*image, 12, 20);
+  assert(green[0] < 3 && green[1] > 252 && green[2] < 3);
+  unsigned holes = 0;
+  for (const unsigned x : {12U, 20U}) {
+    for (const unsigned y : {12U, 20U}) {
+      const auto pixel = colorAt(*image, x, y);
+      holes += pixel[0] < 3 && pixel[1] < 3 && pixel[2] > 252 ? 1U : 0U;
+    }
+  }
+  assert(holes == 1);
+  const auto flat = colorAt(*capture(CaptureMode::Flat), 12, 20);
+  assert(flat[0] > 252 && flat[1] < 3 && flat[2] < 3);
+  const auto covered = colorAt(*capture(CaptureMode::Occluded), 12, 20);
+  // The occluder lies behind the empty bounds face and before the actual hit.
+  // Writing bounds depth would wrongly hide it; voxel surface depth must win.
+  assert(covered[0] > 252 && covered[1] < 3 && covered[2] < 3);
+  const auto instanced = colorAt(*capture(CaptureMode::Instanced), 12, 20);
+  assert(instanced[0] < 3 && instanced[1] > 252 && instanced[2] < 3);
+  const auto analytic = colorAt(*capture(CaptureMode::Mrt), 12, 20);
+  assert(analytic[0] < 3 && analytic[1] > 252 && analytic[2] < 3);
+  for (unsigned i = 0;
+       i < 32 && capturedDepth->status == TextureReadbackStatus::Pending; ++i) {
+    static_cast<void>(device.endFrame());
+  }
+  assert(capturedDepth->status == TextureReadbackStatus::Ready);
+  // Observe the analytic output through RGBA8 staging; the runtime uses R32F.
+  const auto offset = (20 * 32 + 12) * 4;
+  const auto depth =
+      std::to_integer<unsigned>(capturedDepth->pixels[offset]) / 255.F;
+  assert(std::abs(depth - .11F) < .005F);
+  const auto perspective = colorAt(*capture(CaptureMode::Perspective), 16, 16);
+  assert(perspective[0] < 3 && perspective[1] > 252 && perspective[2] < 3);
+  const auto alternate = colorAt(*capture(CaptureMode::AtlasRectangle), 12, 20);
+  assert(alternate[0] > 252 && alternate[1] < 3 && alternate[2] < 3);
+  assert(resources->destroy(mrt));
+  assert(resources->destroy(linearDepth));
+  assert(resources->destroy(depthStaging));
+  assert(resources->destroy(instancedProgram));
+  assert(resources->destroy(depthProgram));
+  for (auto handle : handles) {
+    assert(resources->destroy(handle));
+  }
+  for (auto handle : {grid, ray, atlasUniform}) {
+    assert(resources->destroy(handle));
+  }
+  assert(resources->destroy(program));
+  assert(resources->destroy(flatProgram));
+  assert(resources->destroy(sampler));
+  assert(resources->destroy(target.frameBuffer));
+  assert(resources->destroy(target.depth));
+  assert(resources->destroy(target.color));
+  assert(resources->destroy(staging));
+  std::cout
+      << "PASS: Vulkan voxel color, empty cells and actual surface depth\n";
+}

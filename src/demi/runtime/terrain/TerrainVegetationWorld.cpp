@@ -208,16 +208,7 @@ bool TerrainVegetationWorld::update(World &world,
       owner.sceneOwner = root->sceneOwner;
       owner.setComponent(
           Transform3DComponent{.parent = ownerId_, .position = cell.origin});
-      auto foliageOwner = TerrainVegetationCellOwner{ownerId_, key};
-      if (cell.virtualFoliageInstances > 0) {
-        auto hierarchy = std::make_shared<TerrainFoliageHierarchy>();
-        hierarchy->rebuildProceduralGrid(
-            {-2560.0F, -64.0F, -2560.0F},
-            {2560.0F, 256.0F, 2560.0F},
-            cell.virtualFoliageInstances, 0, 2.0F, 128.0F);
-        foliageOwner.foliage = std::move(hierarchy);
-      }
-      owner.setComponent(std::move(foliageOwner));
+      owner.setComponent(TerrainVegetationCellOwner{ownerId_, key});
       CellPublication publication(world, prefabs);
       if (!publication.commands.create(world, std::move(owner),
                                        existing != nullptr)) {
@@ -229,12 +220,6 @@ bool TerrainVegetationWorld::update(World &world,
                   : std::span<const std::string>{};
       const auto *prepared = residency_.prepared(key);
       if (prepared) {
-        if (cell.virtualFoliageInstances == 0) {
-          if (auto *cellOwner = publication.commands.pendingEntity(cellId)
-                                     ->component<TerrainVegetationCellOwner>()) {
-            cellOwner->foliage = prepared->foliageHierarchy;
-          }
-        }
         // Snapshot the pending owner before adoption can reallocate commands.
         const Entity ownerSnapshot =
             *publication.commands.pendingEntity(cellId);

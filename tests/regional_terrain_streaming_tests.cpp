@@ -365,6 +365,8 @@ void independentVegetationRanges() {
     assert(cellEntity);
     const auto *cell = cellEntity->component<TerrainVegetationCellOwner>();
     assert(cell);
+    const auto *batch = entity.component<TerrainScatterBatch>();
+    assert(batch && batch->hierarchical == (cell->key.layer == 1));
     const auto origin = cellEntity->component<Transform3DComponent>()->position;
     if (mesh->model == grass.model) {
       grassSeen = true;

@@ -113,60 +113,12 @@ bool BgfxRenderer3D::submitVisibleMeshes(
         "Renderer3D.opaque_plan_copies",
         opaquePlan ? opaquePlan->statistics().visibleCopies : 0);
   }
-  std::size_t aggregateFoliageTiles = 0;
-  std::size_t voxelFoliageTiles = 0;
-  std::size_t uploadedFoliageTiles = 0;
-  std::uint64_t virtualFoliageInstances = 0;
-  for (const auto &foliage : visibility.foliageTiles) {
-    if (foliage.selection.representation ==
-        demi::runtime::TerrainFoliageRepresentation::Hidden ||
-        foliage.selection.representation ==
-        demi::runtime::TerrainFoliageRepresentation::IndividualInstances) {
-      continue;
-    }
-    if (foliage.selection.representation ==
-        demi::runtime::TerrainFoliageRepresentation::VoxelTile) {
-      ++voxelFoliageTiles;
-    } else {
-      ++aggregateFoliageTiles;
-    }
-    const auto &tile = foliage.hierarchy->tiles()[foliage.selection.tile];
-    virtualFoliageInstances += tile.virtualInstanceCount;
-    const auto tileId = (static_cast<std::uint64_t>(
-                             reinterpret_cast<std::uintptr_t>(foliage.hierarchy)) >>
-                         4U) ^
-                        (static_cast<std::uint64_t>(foliage.selection.tile) *
-                         0x9e3779b97f4a7c15ULL);
-    const auto &mesh = foliageProxyMeshes_.get(tileId, 1, *foliage.hierarchy,
-                                               tile);
-    if (mesh.vertices.empty()) {
-      continue;
-    }
-    auto *proxy = foliageGpuProxies_.get(tileId, 1, mesh, error);
-    if (proxy != nullptr) {
-      ++uploadedFoliageTiles;
-      const DrawState proxyState{.depthTest = DepthTest::Less,
-                                 .cull = CullMode::None,
-                                 .writeDepth = true};
-      const auto transform = composeMeshTransform3D(
-          foliage.cellTransform, {1.0F, 1.0F, 1.0F});
-      if (!proxy->draw(commands_, frame.viewId, defaultMeshProgram,
-                       whiteTexture_, meshSampler_, transform, proxyState,
-                       error)) {
-        return false;
-      }
-      ++statistics.draws;
-      statistics.triangles += proxy->indexCount() / 3U;
-    }
+  if (selectedSurfacePass != 1 &&
+      !foliageVolumes_.submit(visibility.foliageVolumes, commands_, frame,
+                             meshSampler_, lightingUniforms, statistics.draws,
+                             statistics.triangles, error)) {
+    return false;
   }
-  RuntimeProfiler::setGauge("Renderer3D.foliage_aggregate_tiles",
-                            aggregateFoliageTiles);
-  RuntimeProfiler::setGauge("Renderer3D.foliage_voxel_tiles",
-                            voxelFoliageTiles);
-  RuntimeProfiler::setGauge("Renderer3D.foliage_proxy_tiles_uploaded",
-                            uploadedFoliageTiles);
-  RuntimeProfiler::setGauge("Renderer3D.foliage_virtual_instances",
-                            virtualFoliageInstances);
 
   const bool hasTransparentMeshes = firstTransparent < visibility.meshes.size();
   auto &bufferedDraws = statistics.draws;
@@ -233,7 +185,7 @@ bool BgfxRenderer3D::submitVisibleMeshes(
                    : entity.component<AnimationPlayer3DComponent>();
         const ModelLodSelection lod = selectModelLod(
             *mesh, player, transform.position,
-            frame.lodPosition.value_or(frame.position), !dents.empty(),
+            frame.lodPosition.value_or(frame.position), !dents.empty() || visible.foliageDetailed,
             staticShadowModelLodFloor3D(visible, frame, shadowPass));
         // Sections are draw ranges of one source copy, not additional models.
         // Extraction emits section zero once for each ordinary/instanced copy.

@@ -43,6 +43,18 @@
 
 #include <algorithm>
 #include <array>
+#include <vs_demi_foliage_essl.h>
+#include <vs_demi_foliage_glsl.h>
+#include <vs_demi_foliage_spv.h>
+#include <vs_demi_foliage_instanced_essl.h>
+#include <vs_demi_foliage_instanced_glsl.h>
+#include <vs_demi_foliage_instanced_spv.h>
+#include <fs_demi_foliage_essl.h>
+#include <fs_demi_foliage_glsl.h>
+#include <fs_demi_foliage_spv.h>
+#include <fs_demi_foliage_mrt_essl.h>
+#include <fs_demi_foliage_mrt_glsl.h>
+#include <fs_demi_foliage_mrt_spv.h>
 #include <fs_demi_sky_essl.h>
 #include <fs_demi_sky_glsl.h>
 #include <fs_demi_sky_spv.h>
@@ -227,6 +239,30 @@ const bgfx::EmbeddedShader EmbeddedShaders[] = {
        sizeof(fs_demi_terrain_mapped_opaque_directional_spv)},
       {bgfx::RendererType::Noop,
        reinterpret_cast<const std::uint8_t *>("FSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"vs_demi_foliage",
+     {{bgfx::RendererType::OpenGLES, vs_demi_foliage_essl, sizeof(vs_demi_foliage_essl)},
+      {bgfx::RendererType::OpenGL, vs_demi_foliage_glsl, sizeof(vs_demi_foliage_glsl)},
+      {bgfx::RendererType::Vulkan, vs_demi_foliage_spv, sizeof(vs_demi_foliage_spv)},
+      {bgfx::RendererType::Noop, reinterpret_cast<const std::uint8_t *>("VSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"vs_demi_foliage_instanced",
+     {{bgfx::RendererType::OpenGLES, vs_demi_foliage_instanced_essl, sizeof(vs_demi_foliage_instanced_essl)},
+      {bgfx::RendererType::OpenGL, vs_demi_foliage_instanced_glsl, sizeof(vs_demi_foliage_instanced_glsl)},
+      {bgfx::RendererType::Vulkan, vs_demi_foliage_instanced_spv, sizeof(vs_demi_foliage_instanced_spv)},
+      {bgfx::RendererType::Noop, reinterpret_cast<const std::uint8_t *>("VSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"fs_demi_foliage",
+     {{bgfx::RendererType::OpenGLES, fs_demi_foliage_essl, sizeof(fs_demi_foliage_essl)},
+      {bgfx::RendererType::OpenGL, fs_demi_foliage_glsl, sizeof(fs_demi_foliage_glsl)},
+      {bgfx::RendererType::Vulkan, fs_demi_foliage_spv, sizeof(fs_demi_foliage_spv)},
+      {bgfx::RendererType::Noop, reinterpret_cast<const std::uint8_t *>("FSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"fs_demi_foliage_mrt",
+     {{bgfx::RendererType::OpenGLES, fs_demi_foliage_mrt_essl, sizeof(fs_demi_foliage_mrt_essl)},
+      {bgfx::RendererType::OpenGL, fs_demi_foliage_mrt_glsl, sizeof(fs_demi_foliage_mrt_glsl)},
+      {bgfx::RendererType::Vulkan, fs_demi_foliage_mrt_spv, sizeof(fs_demi_foliage_mrt_spv)},
+      {bgfx::RendererType::Noop, reinterpret_cast<const std::uint8_t *>("FSH\x5\x0\x0\x0\x0\x0\x0"), 10},
       {bgfx::RendererType::Count, nullptr, 0}}},
     {"vs_demi_sky",
      {{bgfx::RendererType::OpenGLES, vs_demi_sky_essl,
@@ -995,6 +1031,14 @@ public:
       vertexName = "vs_demi_lit";
       fragmentName = "fs_demi_lit";
       break;
+    case BuiltinProgram::FoliageVoxel3D:
+      vertexName = "vs_demi_foliage";
+      fragmentName = "fs_demi_foliage";
+      break;
+    case BuiltinProgram::FoliageVoxel3DInstanced:
+      vertexName = "vs_demi_foliage_instanced";
+      fragmentName = "fs_demi_foliage";
+      break;
     case BuiltinProgram::Sky3D:
       vertexName = "vs_demi_sky";
       fragmentName = "fs_demi_sky";
@@ -1062,6 +1106,7 @@ public:
       const std::string_view fragment(fragmentName);
       const bool supportsAnalyticDepth =
           fragment == "fs_demi_lit" || fragment == "fs_demi_directional" ||
+          fragment == "fs_demi_foliage" ||
           fragment.starts_with("fs_demi_pbr") ||
           fragment.starts_with("fs_demi_terrain") || fragment == "fs_demi_sky";
       if (!supportsAnalyticDepth) {
@@ -1070,7 +1115,8 @@ public:
       }
       outputVariant = std::string(fragment) + "_mrt";
       fragmentName = outputVariant.c_str();
-      if (std::string_view(vertexName) != "vs_demi_terrain") {
+      if (std::string_view(vertexName) != "vs_demi_terrain" &&
+          !std::string_view(vertexName).starts_with("vs_demi_foliage")) {
         vertexVariant = std::string(vertexName) + "_mrt";
         vertexName = vertexVariant.c_str();
       }

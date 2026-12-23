@@ -117,6 +117,7 @@ local wx, wy, wz = Camera3D.screen_to_world(id, mx, my, viewport_w, viewport_h, 
   <li><code>SurfaceRelief3D</code> — height-map surface relief.</li>
   <li><code>Dentable3D</code> — opt-in mesh denting.</li>
 </ul>
+<p>MSAA resolves and render-scale presentation preserve the scene's display colors when no post effects are enabled. An omitted or neutral <code>PostProcessStack</code> does not apply a second tone-mapping curve to panorama skies or HUD content. Enabled color effects grade in linear light and use the ACES fitted curve, which preserves neutral gray. Underwater attenuation still applies independently of color grading.</p>
 <pre><code>local Deform = require("demi.mesh.deformation")
 
 local accepted, error = Deform.dent(id, {

@@ -9,7 +9,9 @@ namespace demi::runtime {
 
 // Native publication marker, never authored or serialized. Render copies own
 // no gameplay state, prefab service instance, or collision resources.
-struct TerrainScatterBatch {};
+struct TerrainScatterBatch {
+  bool hierarchical = false;
+};
 
 struct TerrainScatterBatchResult {
   // Indexed by the borrowed input span, avoiding a second owned ID set.

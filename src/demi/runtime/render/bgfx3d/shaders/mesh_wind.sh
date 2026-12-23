@@ -40,8 +40,13 @@ vec3 demiMeshWind(vec3 worldPosition, vec3 root, float localHeight,
     float flutter = u_meshWind.x * heightWeight *
                     (u_meshWindShape.z * leafFlutter +
                      0.6 * u_meshWindShape.z * detail);
-    return worldPosition + vec3(direction.x, 0.0, direction.y) * bend +
-           vec3(leafNormal.x, 0.35 * leafFlutter, leafNormal.y) * flutter;
+    vec3 displacement = vec3(direction.x, 0.0, direction.y) * bend +
+                        vec3(leafNormal.x, 0.35 * leafFlutter, leafNormal.y) * flutter;
+    // Visibility expands bounds by wind_strength. Shape controls must never
+    // displace vertices outside that bound, including combined bend/flutter.
+    float displacementLength = length(displacement);
+    displacement *= min(1.0, u_meshWind.x / max(displacementLength, 0.000001));
+    return worldPosition + displacement;
 }
 
 #endif

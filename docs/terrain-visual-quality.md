@@ -123,3 +123,84 @@ ctest --test-dir build/linux-release --output-on-failure \
 ./build/linux-release/demi validate examples/terrain_3d
 ./build/linux-release/demi test linux --project examples/terrain_3d --timeout 300
 ```
+
+## Foliage regression correction (2026-12-23)
+
+Review of `5f3fb8ae` and its hierarchical-foliage prerequisites found that
+regional canopy demand unconditionally replaced prepared placement hierarchies
+with synthetic populations. Dividing ten million trees by the demanded cell
+count did not make their geometry regional: every cell received the same
+hardcoded 5,120 m square at local Y=-64, independent of terrain heights, biome
+rules, cell dimensions and actual source materials. Already-published cells also
+ignored changes to that synthetic count.
+
+The preceding visibility shortcut discarded generated batches based on their
+origin's distance (256 m), rather than their individual copy bounds. This could
+remove nearby trees in a large cell. Its proxy replacement used untextured cards,
+not the palette's trees; proxy selection also mixed world camera coordinates
+with cell-local placement coordinates.
+
+Normal regional demand now retains its prepared hierarchy and renders ordinary
+instanced foliage with authored materials, model LOD and per-copy culling.
+Prepared placement hierarchies do not also submit proxy cards. Explicit native
+synthetic demands remain experimental probes; their counts and tier names are
+not evidence of a production voxel forest or ten-million-tree rendering quality.
+This correction restores source rendering; it does not qualify the reference
+video's quality or performance.
+
+Two additional defects in the last commit were corrected: appending parent
+prototype representatives no longer invalidates child iterators, and combined
+wind bending/flutter is bounded by the documented `wind_strength` displacement
+used for visibility. The four wind shape controls are documented in the public
+Materials page and covered for defaults, parsing and invalid domains.
+
+Focused Debug checks: renderer3d, scene visibility, foliage hierarchy, vegetation
+world, regional terrain streaming and material asset tests all pass (6/6).
+The Alpine project validates 206 files without diagnostics. Shader generation
+completed in Debug and Release. This is not a full repository test gate.
+
+The rebuilt Release editor completed the 130-second ground-flight probe on
+Vulkan with a fixed 4,544 × 2,054 Game View. All five route phases were present;
+outbound movement retained a median 74 vegetation cells and examined 106,623
+instance candidates. GPU time was 20.92 ms median / 24.52 ms p95 outbound;
+game CPU work was 24.44 / 38.47 ms. These are one current-build capture, not a
+matched speedup comparison or evidence of meeting the 165 Hz target. Synthetic
+population and proxy tile gauges stayed zero throughout.
+
+The inspected settled-route frame visibly contains foreground grass and valley
+trees. That initial capture also showed a separate magenta sky/HUD color defect,
+so it was not accepted as an overall visual-quality pass. The follow-up below
+addresses that defect. Local evidence: `/tmp/demi-foliage-restored-view.png`,
+`/tmp/demi-foliage-restored.png`, `/tmp/demi-foliage-flight.csv`,
+`/tmp/demi-foliage-flight.json`, and `/tmp/demi-foliage-flight.log`.
+
+## Neutral presentation and sky color correction (2026-12-23)
+
+The shared post-process shader applied ACES to every MSAA/render-scale resolve,
+even when no post effects were enabled. Its GLSL matrix constructors transposed
+the intended RGB transforms, and its rational fit used an overwritten numerator
+as the denominator input. This severely reduced green in bright neutral colors,
+including the already tone-mapped panorama and white HUD text.
+
+Neutral presentation now copies display colors after any independently enabled
+underwater attenuation. Enabled color grading uses explicit RGB row dot products
+and computes numerator and denominator from the same unmodified input. No
+material, sky image or HUD authoring changes are required.
+
+The new `demi-post-process3d-tests` renders eight RGBA swatches through the actual
+compiled shader on an offscreen Vulkan device and reads their pixels back. It
+covers absent/default post effects, reference ACES output at +0.5 EV, and a
+neutral camera following a graded camera. Before the fix a neutral 32/32/32
+swatch returned red=5 instead of 32; that regression now passes. All four focused
+Debug checks pass: post-process3d, bgfx-renderer3d, opaque-scene-capture3d and
+water-surface-renderer3d. This is not a full repository gate.
+
+The pixel-readback regression also passes in Release. A freshly launched Release
+editor on Vulkan shows the Alpine panorama with blue-gray sky, neutral clouds
+and white HUD text; foreground grass and valley trees remain visible. The
+130-second ground-flight probe exercises the same five-phase route and fixed
+4,544 × 2,054 Game View as the earlier capture. Evidence:
+`/tmp/demi-sky-fixed-view.png`, `/tmp/demi-sky-fixed-flight.png`,
+`/tmp/demi-sky-fixed-flight.csv`, `/tmp/demi-sky-fixed-flight.json` and
+`/tmp/demi-sky-fixed-flight.log`. This resolves the magenta cast, without
+qualifying the broader foliage-reference quality or 165 Hz performance target.

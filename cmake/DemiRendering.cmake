@@ -304,6 +304,50 @@ foreach(pbr_variant glsl essl spv)
   endforeach()
 endforeach()
 
+# Voxel bricks need fragment depth and the modern portable shader profiles.
+foreach(variant glsl essl spv)
+  if(variant STREQUAL "glsl")
+    set(foliage_profile 150)
+    set(foliage_platform linux)
+  elseif(variant STREQUAL "essl")
+    set(foliage_profile 300_es)
+    set(foliage_platform android)
+  else()
+    set(foliage_profile spirv)
+    set(foliage_platform linux)
+  endif()
+  foreach(program vs_demi_foliage vs_demi_foliage_instanced fs_demi_foliage fs_demi_foliage_mrt)
+    set(source "${program}.sc")
+    set(defines "")
+    set(type vertex)
+    if(program MATCHES "^fs_")
+      set(type fragment)
+    endif()
+    if(program STREQUAL "fs_demi_foliage_mrt")
+      set(source fs_demi_foliage.sc)
+      set(defines "--define;DEMI_ANALYTIC_DEPTH_OUTPUT=1")
+    endif()
+    set(symbol "${program}_${variant}")
+    set(header "${DEMI_BGFX_BUILTIN_SHADER_DIR}/${symbol}.h")
+    add_custom_command(OUTPUT "${header}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${DEMI_BGFX_BUILTIN_SHADER_DIR}"
+      COMMAND "${DEMI_SHADERC_EXECUTABLE}" -f "${DEMI_BGFX_SHADER_SOURCE_DIR}/${source}"
+        -o "${header}" --type ${type} --platform ${foliage_platform} -p ${foliage_profile}
+        ${defines} --varyingdef "${DEMI_BGFX_SHADER_SOURCE_DIR}/varying.def.sc"
+        -i "${DEMI_BGFX_SHADER_INCLUDE_DIR}" -i "${DEMI_PERFORMANCE_DEBUG_GENERATED_DIR}"
+        -i "${DEMI_BGFX_SHADER_SOURCE_DIR}" --bin2c ${symbol}
+      DEPENDS ${DEMI_SHADERC_DEPENDENCY} "${DEMI_PERFORMANCE_DEBUG_SHADER_HEADER}"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/${source}"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/foliage_vertex.sh"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/demi_foliage_volume.sh"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/demi_surface_lighting.sh"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/demi_shadow_receiver.sh"
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/varying.def.sc"
+      VERBATIM)
+    list(APPEND DEMI_BGFX_BUILTIN_SHADER_HEADERS "${header}")
+  endforeach()
+endforeach()
+
 # Water uses explicit opaque snapshots and modern portable fragment operations.
 foreach(water_variant glsl essl spv)
   if(water_variant STREQUAL "glsl")
@@ -536,11 +580,6 @@ endif()
 
 add_library(demi-render3d-bgfx STATIC
   src/demi/runtime/render/bgfx3d/DeformedMeshCache3D.cpp
-  src/demi/runtime/terrain/TerrainFoliageHierarchy.cpp
-  src/demi/runtime/terrain/TerrainFoliageProxy.cpp
-  src/demi/runtime/terrain/TerrainFoliageProxyCache.cpp
-  src/demi/runtime/render/bgfx3d/TerrainFoliageGpuProxy.cpp
-  src/demi/runtime/render/bgfx3d/TerrainFoliageGpuProxyCache.cpp
   src/demi/runtime/render/BgfxRenderer3D.cpp
   src/demi/runtime/render/BgfxRenderer3DMeshes.cpp
   src/demi/runtime/render/BgfxRenderer3DOpaqueInstances.cpp
@@ -591,6 +630,12 @@ add_library(demi-render3d-bgfx STATIC
   src/demi/runtime/render/bgfx3d/SceneLightBuffer3D.cpp
   src/demi/runtime/render/bgfx3d/SceneLighting3D.cpp
   src/demi/runtime/render/bgfx3d/SceneVisibility3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageTileHierarchy3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageVolumeRenderer3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageVoxelBrick3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageBrickAtlas3D.cpp
+  src/demi/runtime/render/bgfx3d/FoliageBrickBindings3D.cpp
   src/demi/runtime/render/bgfx3d/MeshInstancePreparation3D.cpp
   src/demi/runtime/render/bgfx3d/WorldTextProjection3D.cpp
 )

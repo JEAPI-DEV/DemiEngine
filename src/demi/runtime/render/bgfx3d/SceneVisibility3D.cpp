@@ -17,8 +17,6 @@
 #include "demi/runtime/scene/model/MeshMaterialSections3D.h"
 #include "demi/runtime/terrain/TerrainLodResidency.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
-#include "demi/runtime/terrain/TerrainVegetationWorld.h"
-#include "demi/runtime/terrain/TerrainScatterBatches.h"
 
 #include "demi/runtime/concurrency/JobSystem.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
@@ -243,7 +241,8 @@ void appendVisibleInstances(
     const MeshInstances3DComponent &instances, SceneVisibility3D &result,
     const MaterialLibrary *materials, const ModelBoundsResolver3D &models,
     const ViewFrustum &frustum, Vec3 lodPosition,
-    MeshInstancePreparation3D *presentationPreparation) {
+    MeshInstancePreparation3D *presentationPreparation,
+    const FoliageCandidates3D &foliageCandidates) {
   ProfileScope instanceScope("Renderer3D.extract_instance_copies");
   const auto &mesh = *source.entity->component<MeshRendererComponent>();
   MeshInstancePreparation3D uncached;
@@ -309,6 +308,9 @@ void appendVisibleInstances(
   const float geometryExpansion =
       std::sqrt(math::dot(scaledCenter, scaledCenter)) +
       std::sqrt(math::dot(scaledExtent, scaledExtent));
+  const bool foliageDetailed = foliageCandidates && foliageCandidates(
+      *source.entity, source.transform, prepared.visibleCandidates, result.foliageVolumes);
+  if (!foliageDetailed) {
   result.instanceNodesTested += prepared.spatialIndex.query(
       [&](const InstanceSpatialIndex3D::Node &node) {
         const Vec3 distance{std::max({node.minimum.x - lodPosition.x, 0.F,
@@ -346,6 +348,7 @@ void appendVisibleInstances(
         return true;
       },
       prepared.visibleCandidates, prepared.visibilityWords);
+  }
   const auto rejected =
       prepared.copies.size() - prepared.visibleCandidates.size();
   result.considered += prepared.copies.size();
@@ -408,7 +411,8 @@ void appendVisibleInstances(
     result.meshes.push_back({.entity = source.entity,
                              .transform = *copy.world,
                              .preparedModelMatrix = modelMatrix,
-                             .preparedSource = source.preparedSource});
+                             .preparedSource = source.preparedSource,
+                             .foliageDetailed = foliageDetailed});
   }
 }
 
@@ -480,7 +484,8 @@ SceneVisibility3D extractVisibleMeshes3D(
     MeshInstancePreparation3D *instancePreparation,
     PreparedInstanceView3D *preparedInstances,
     const ModelSectionsResolver3D &modelSections,
-    const CompiledInstanceSource3D &compiledInstances) {
+    const CompiledInstanceSource3D &compiledInstances,
+    const FoliageCandidates3D &foliageCandidates) {
   const ViewFrustum frustum(frame);
   const Vec3 instanceLodPosition = frame.lodPosition.value_or(
       lodCamera ? lodCamera->position : frame.position);
@@ -706,6 +711,8 @@ SceneVisibility3D extractVisibleMeshes3D(
         result.sectionDrawsEmitted += result.meshes.size() - firstDraw;
       };
   const auto appendInstanceCounters = [&](const SceneVisibility3D &prepared) {
+    result.foliageVolumes.insert(result.foliageVolumes.end(),
+        prepared.foliageVolumes.begin(), prepared.foliageVolumes.end());
     result.considered += prepared.considered;
     result.culled += prepared.culled;
     result.instanceNodesTested += prepared.instanceNodesTested;
@@ -752,22 +759,6 @@ SceneVisibility3D extractVisibleMeshes3D(
            (modelSections && !metadata.mesh->model.empty() &&
             metadata.mesh->material.empty()));
       if (metadata.instances) {
-        // Regional foliage batches already have an immutable hierarchy and
-        // aggregate proxy selection. Once their owner is outside the close
-        // interaction range, skip the ordinary copy walk entirely; otherwise
-        // distant copies are traversed and then rendered a second time by the
-        // aggregate path. Authored MeshInstances remain on the normal path.
-        const bool generatedFoliageBatch =
-            metadata.entity && metadata.entity->hasComponent<TerrainScatterBatch>();
-        const Vec3 batchDelta{metadata.transform->position.x - frame.position.x,
-                              metadata.transform->position.y - frame.position.y,
-                              metadata.transform->position.z - frame.position.z};
-        constexpr float closeFoliageDistance = 256.0F;
-        if (generatedFoliageBatch &&
-            math::dot(batchDelta, batchDelta) >
-                closeFoliageDistance * closeFoliageDistance) {
-          continue;
-        }
         auto *shared =
             preparedInstances != nullptr && metadata.terrain == nullptr
                 ? &preparedInstances->source(*metadata.entity)
@@ -777,7 +768,7 @@ SceneVisibility3D extractVisibleMeshes3D(
           if (!shared->ready) {
             appendVisibleInstances(
                 world, draw, *metadata.instances, shared->visibility, materials,
-                modelBounds, frustum, instanceLodPosition, instancePreparation);
+                modelBounds, frustum, instanceLodPosition, instancePreparation, foliageCandidates);
             shared->ready = true;
           }
           const auto &prepared = shared->visibility;
@@ -800,13 +791,13 @@ SceneVisibility3D extractVisibleMeshes3D(
           SceneVisibility3D sourceInstances;
           appendVisibleInstances(
               world, draw, *metadata.instances, sourceInstances, materials,
-              modelBounds, frustum, instanceLodPosition, instancePreparation);
+              modelBounds, frustum, instanceLodPosition, instancePreparation, foliageCandidates);
           appendSourceDraws(sourceInstances.meshes, metadata, true);
           appendInstanceCounters(sourceInstances);
         } else {
           appendVisibleInstances(world, draw, *metadata.instances, result,
                                  materials, modelBounds, frustum,
-                                 instanceLodPosition, instancePreparation);
+                                 instanceLodPosition, instancePreparation, foliageCandidates);
         }
         continue;
       }
@@ -819,24 +810,6 @@ SceneVisibility3D extractVisibleMeshes3D(
     }
   }
 
-  // Cell hierarchies are prepared asynchronously and remain immutable after
-  // adoption. Selection is kept outside ordinary mesh visibility so future
-  // GPU instance/proxy submission does not create scene draw records.
-  for (const auto &entity : world.entities) {
-    const auto *owner = entity.component<TerrainVegetationCellOwner>();
-    const auto *transform = entity.component<Transform3DComponent>();
-    if (!entity.enabled || !owner || !owner->foliage || !transform) {
-      continue;
-    }
-    const auto selected = owner->foliage->select(
-        frame.position, std::max(frame.camera.farClip, 0.0F));
-    for (const auto tile : selected) {
-      result.foliageTiles.push_back(
-          {owner->foliage.get(), tile,
-           WorldTransform3D{transform->position, transform->rotation,
-                            transform->scale}});
-    }
-  }
   recordInstanceCullingStatistics(result, frame.viewId);
   return result;
 }

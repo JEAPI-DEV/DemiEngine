@@ -1,7 +1,6 @@
 #pragma once
 
 #include "demi/runtime/terrain/TerrainVegetationResidency.h"
-#include "demi/runtime/terrain/TerrainFoliageHierarchy.h"
 
 #include <filesystem>
 #include <map>
@@ -17,7 +16,6 @@ class RuntimePrefabService;
 struct TerrainVegetationCellOwner {
   std::string regionOwner;
   TerrainVegetationCellKey key;
-  std::shared_ptr<const TerrainFoliageHierarchy> foliage;
 };
 
 [[nodiscard]] std::string terrainVegetationCellOwnerId(std::string_view ownerId,
@@ -35,10 +33,6 @@ public:
   struct Demand {
     TerrainVegetationResidency::Demand residency;
     Vec3 origin;
-    // Optional procedural visual population. It is represented by the
-    // hierarchy and aggregate proxies without creating one scene entity per
-    // tree.
-    std::uint64_t virtualFoliageInstances = 0;
   };
   TerrainVegetationWorld(JobSystem &jobs,
                          TerrainVegetationResidency::Settings settings,

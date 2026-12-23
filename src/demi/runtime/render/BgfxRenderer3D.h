@@ -12,11 +12,11 @@
 #include "demi/runtime/render/RenderStatistics.h"
 #include "demi/runtime/render/backend/TextureLibrary2D.h"
 #include "demi/runtime/render/bgfx3d/BgfxCameraFrame3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVolumeRenderer3D.h"
 #include "demi/runtime/render/bgfx3d/DeformedMeshCache3D.h"
 #include "demi/runtime/render/bgfx3d/DirectionalShadow3D.h"
 #include "demi/runtime/render/bgfx3d/GpuMesh3D.h"
-#include "demi/runtime/render/bgfx3d/TerrainFoliageGpuProxyCache.h"
-#include "demi/runtime/terrain/TerrainFoliageProxyCache.h"
 #include "demi/runtime/render/bgfx3d/GpuSkinnedMesh3D.h"
 #include "demi/runtime/render/bgfx3d/MeshInstancePreparation3D.h"
 #include "demi/runtime/render/bgfx3d/MeshPbrBindings3D.h"
@@ -232,6 +232,7 @@ private:
     std::uint64_t inlineColorSignature = 0;
     std::vector<std::uint32_t> inlineColors;
     MeshGeometry3D restGeometry;
+    std::shared_ptr<const FoliageVoxelVolume3D> foliageVolume;
     std::shared_ptr<const MeshMaterialSections3D> materialSections;
     std::optional<MeshBounds3D> bounds;
     std::string animationModel;
@@ -313,6 +314,7 @@ private:
   DeformedMeshCache3D deformedMeshes_;
   MeshResourceRetention3D meshRetention_;
   JobSystem extractionJobs_;
+  FoliageVolumeRenderer3D foliageVolumes_;
   TerrainDrawSelection3D terrainSelection_;
   TerrainGpuMeshCache3D terrainMeshes_;
   TerrainLodResidency terrainLodResidency_;
@@ -320,8 +322,6 @@ private:
   TerrainGpuFieldCache3D terrainGpuFields_;
   TerrainMaterialResidency3D terrainMaterials_;
   TerrainPatchBatch3D terrainPatches_;
-  TerrainFoliageGpuProxyCache foliageGpuProxies_;
-  demi::runtime::TerrainFoliageProxyCache foliageProxyMeshes_;
   std::string terrainGpuCapabilityReason_;
   std::string reportedTerrainGpuFallback_;
   ProgramHandle terrainProgram_;

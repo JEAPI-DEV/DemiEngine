@@ -4,6 +4,7 @@
 #include "demi/runtime/scene/components/3dcomponents/MeshInstances3DComponent.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
 #include "demi/runtime/terrain/TerrainScatterBatches.h"
+#include "demi/runtime/terrain/TerrainVegetationWorld.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -126,23 +127,6 @@ prepareTerrainCell(std::vector<TerrainScatterPlacement> &placements,
   }
   (void)commands.flush(staging);
   auto cell = std::make_shared<PreparedTerrainCell>();
-  auto foliageHierarchy = std::make_shared<TerrainFoliageHierarchy>();
-  std::vector<TerrainFoliageInstance> foliageInstances;
-  foliageInstances.reserve(placements.size());
-  for (const auto &placement : placements) {
-    if (placement.collision != TerrainCollisionPolicy::None) {
-      continue;
-    }
-    const auto prototype = static_cast<std::uint32_t>(
-        std::hash<std::string_view>{}(placement.model.empty()
-                                          ? placement.prefab
-                                          : placement.model));
-    foliageInstances.push_back({.position = placement.position,
-                                .radius = std::max(placement.scale, 1.0F),
-                                .prototype = prototype});
-  }
-  foliageHierarchy->rebuild(foliageInstances);
-  cell->foliageHierarchy = std::move(foliageHierarchy);
   for (auto &entity : staging.entities) {
     if (entity.hasComponent<TerrainScatterBatch>()) {
       cell->batches.push_back(std::move(entity));
@@ -195,6 +179,8 @@ void publishTerrainVisuals(World &world, WorldCommandBuffer &commands,
     Entity batch = source;
     batch.layer = owner.layer;
     batch.sceneOwner = owner.sceneOwner;
+    const auto *cellOwner = owner.component<TerrainVegetationCellOwner>();
+    batch.setComponent(TerrainScatterBatch{.hierarchical = cellOwner && cellOwner->key.layer == 1});
     auto *instances = batch.component<MeshInstances3DComponent>();
     for (const auto &id : exclusions) {
       instances->eraseTransform(id);

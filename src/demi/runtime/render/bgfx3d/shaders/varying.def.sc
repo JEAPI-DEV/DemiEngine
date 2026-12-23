@@ -18,3 +18,8 @@ vec4 i_data1     : TEXCOORD5;
 vec4 i_data2     : TEXCOORD6;
 vec4 i_data3     : TEXCOORD7;
 vec4 i_data4     : TEXCOORD3;
+
+vec3 v_voxelX : TEXCOORD6;
+vec3 v_voxelY : TEXCOORD7;
+vec3 v_voxelZ : TEXCOORD8;
+vec3 v_voxelRoot : TEXCOORD9;

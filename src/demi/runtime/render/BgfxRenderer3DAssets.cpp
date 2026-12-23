@@ -1,4 +1,5 @@
 #include "demi/runtime/render/BgfxRenderer3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.h"
 
 #include "demi/assets/ModelImportProfile.h"
 #include "demi/assets/RenderAsset.h"
@@ -25,6 +26,7 @@ struct PreparedModelAsset {
   std::vector<GpuSkinnedVertex3D> skinVertices;
   GpuSkinPaletteLayout skinLayout;
   std::vector<GpuMeshVertex3D> vertices;
+  std::shared_ptr<const FoliageVoxelVolume3D> foliageVolume;
   double vertexPreparationMilliseconds = 0.0;
   std::vector<PreparedImportedMaterial3D> materials;
   std::vector<std::string> diagnostics;
@@ -103,6 +105,30 @@ void prepareModelAsset(const AssetManifest &asset, PreparedModelAsset &result,
       return;
     }
     result.materials.push_back(std::move(material));
+  }
+  const bool staticEnvironment = result.animated->skins.empty() &&
+                                 result.animated->clips.empty();
+  if (staticEnvironment) {
+    std::vector<FoliageVoxelSurface3D> surfaces(result.animated->materials.size());
+    bool supported = true;
+    for (const auto &material : result.materials) {
+      supported = supported && material.binding.state.blend == BlendMode::Opaque &&
+                  !material.binding.unlit;
+      auto &surface = surfaces[material.sourceMaterial];
+      const auto &color = material.binding.baseColor;
+      surface.color = {color[0], color[1], color[2], color[3]};
+      surface.masked = material.binding.alphaCutoff > 0;
+      surface.alphaCutoff = material.binding.alphaCutoff;
+      for (const auto &texture : material.textures) {
+        if (texture.slot == assets::MaterialMapSlot::Albedo) {
+          surface.albedo = &texture.texture;
+        }
+      }
+    }
+    if (supported) {
+      result.foliageVolume = voxelizeFoliage3D(result.vertices, geometry.indices,
+          result.animated->materialSections, surfaces, 32, stop);
+    }
   }
   // Animated geometry retains material identity, not duplicate encoded images.
   for (auto &material : result.animated->materials) {
@@ -287,6 +313,7 @@ bool BgfxRenderer3D::beginAssetPreparation(
   std::erase_if(dynamicMeshes_, [](const auto &entry) {
     return !entry.second->animationModel.empty();
   });
+  foliageVolumes_.clear();
   modelMeshes_.clear();
   deformedMeshes_.clear();
   reliefMeshes_.loadAssets(registry);
@@ -439,6 +466,7 @@ bool BgfxRenderer3D::stepAssetPreparation(
         }
         cached->bounds = meshBounds3D(geometry.positions);
         cached->restGeometry = std::move(geometry);
+        cached->foliageVolume = model.foliageVolume;
         if (gpuSkinningEnabled_ && !model.skinVertices.empty()) {
           cached->gpuSkin = std::make_unique<GpuSkinnedMesh3D>(resources_);
           if (!cached->gpuSkin->upload(model.skinVertices,

@@ -36,6 +36,10 @@ void defaultsComeFromOrdinaryMaterial() {
   assert(surface.macroVariationScale == 0.02F);
   assert(surface.windStrength == 0 && surface.windFrequency == 1 &&
          surface.windHeight == 1);
+  assert(surface.windGustStrength == 0.72F);
+  assert(surface.windDetailStrength == 0.18F);
+  assert(surface.leafFlutterStrength == 0.10F);
+  assert(surface.leafFlutterFrequency == 1.9F);
   assert(surface.mapping == MaterialMapping::Uv && !surface.normalMapYDown);
   assert(surface.maps.empty());
 }
@@ -63,6 +67,10 @@ void typedViewUsesTheCanonicalDescriptor() {
       "wind_strength":0.25,
       "wind_frequency":1.5,
       "wind_height":2,
+      "wind_gust_strength":1.2,
+      "wind_detail_strength":0.3,
+      "leaf_flutter_strength":0.4,
+      "leaf_flutter_frequency":2.5,
       "foliage_transmission":0.7,
       "ambient_occlusion_strength":0.4
     }
@@ -80,6 +88,10 @@ void typedViewUsesTheCanonicalDescriptor() {
   assert(surface.windStrength == 0.25F);
   assert(surface.windFrequency == 1.5F);
   assert(surface.windHeight == 2.F);
+  assert(surface.windGustStrength == 1.2F);
+  assert(surface.windDetailStrength == 0.3F);
+  assert(surface.leafFlutterStrength == 0.4F);
+  assert(surface.leafFlutterFrequency == 2.5F);
   assert(surface.foliageTransmission == 0.7F);
   assert(surface.ambientOcclusionStrength == 0.4F);
   assert(surface.mapping == MaterialMapping::Triplanar &&
@@ -122,6 +134,14 @@ void builtinSurfaceDomainsAreValidated() {
         Json{{"wind_frequency", -1}},
         Json{{"wind_height", 0}},
         Json{{"wind_height", -1}},
+        Json{{"wind_gust_strength", -1}},
+        Json{{"wind_detail_strength", -1}},
+        Json{{"leaf_flutter_strength", -1}},
+        Json{{"leaf_flutter_frequency", -1}},
+        Json{{"wind_gust_strength", {1, 1, 1, 1}}},
+        Json{{"wind_detail_strength", {1, 1, 1, 1}}},
+        Json{{"leaf_flutter_strength", {1, 1, 1, 1}}},
+        Json{{"leaf_flutter_frequency", {1, 1, 1, 1}}},
         Json{{"wind_strength", {1, 1, 1, 1}}},
         Json{{"wind_frequency", {1, 1, 1, 1}}},
         Json{{"wind_height", {1, 1, 1, 1}}},

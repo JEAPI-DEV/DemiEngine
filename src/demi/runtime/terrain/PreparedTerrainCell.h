@@ -1,7 +1,6 @@
 #pragma once
 
 #include "demi/runtime/scene/RuntimePrefabService.h"
-#include "demi/runtime/terrain/TerrainFoliageHierarchy.h"
 #include <cstddef>
 #include <map>
 #include <vector>
@@ -17,9 +16,5 @@ struct PreparedTerrainCell {
   // ECS registry overhead, authoring metadata and allocator bookkeeping.
   // Charged with the cell's preparation reserve.
   std::size_t accountedBytes = 0;
-  // Render-only spatial metadata is prepared beside the scene batch. The
-  // renderer can consume this without rebuilding a hierarchy on the frame
-  // thread when the GPU foliage path is enabled.
-  std::shared_ptr<const TerrainFoliageHierarchy> foliageHierarchy;
 };
 } // namespace demi::runtime

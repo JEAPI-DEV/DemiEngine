@@ -183,8 +183,10 @@ bool PostProcessRenderer3D::present(
                                          effect.saturation, effect.vignette};
   const std::array<float, 4> tint{effect.tint.r, effect.tint.g, effect.tint.b,
                                   effect.tint.a};
+  const float applyColorGrading =
+      hasPostProcessEffects(frame.postProcess) ? 1.0F : 0.0F;
   const std::array<float, 4> bloomFade{effect.bloom, effect.bloomThreshold,
-                                       effect.fade, 0.0F};
+                                       effect.fade, applyColorGrading};
   const std::array<float, 4> fadeColor{effect.fadeColor.r, effect.fadeColor.g,
                                        effect.fadeColor.b, effect.fadeColor.a};
   std::vector<DrawUniformValue> uniforms{

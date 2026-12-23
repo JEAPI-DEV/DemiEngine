@@ -1,11 +1,11 @@
 #pragma once
 
 #include "demi/runtime/render/bgfx3d/BgfxCameraFrame3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVolumeDraw3D.h"
 #include "demi/runtime/render/bgfx3d/MeshBounds3D.h"
 #include "demi/runtime/render/bgfx3d/MeshInstancePreparation3D.h"
 #include "demi/runtime/scene/Transform3DHierarchy.h"
 #include "demi/runtime/terrain/TerrainRenderLod.h"
-#include "demi/runtime/terrain/TerrainFoliageHierarchy.h"
 #include <array>
 #include <functional>
 #include <string_view>
@@ -54,6 +54,7 @@ struct VisibleMesh3D {
   // Null for ordinary entities and callers using uncached extraction.
   const std::array<float, 16> *preparedModelMatrix = nullptr;
   const MeshInstancePreparation3D::EntitySource *preparedSource = nullptr;
+  bool foliageDetailed = false;
 };
 
 using ModelSectionsResolver3D =
@@ -79,16 +80,11 @@ struct SceneVisibility3D {
   std::size_t sectionSourcesExamined = 0;
   std::size_t sectionCopiesExamined = 0;
   std::size_t sectionDrawsEmitted = 0;
-  // Procedural foliage is selected from immutable cell hierarchies. These
-  // records are consumed by the foliage renderer and do not become meshes in
-  // the ordinary scene visibility list.
-  struct FoliageTile {
-    const TerrainFoliageHierarchy *hierarchy = nullptr;
-    TerrainFoliageVisibleTile selection;
-    WorldTransform3D cellTransform;
-  };
-  std::vector<FoliageTile> foliageTiles;
+  std::vector<FoliageVolumeDraw3D> foliageVolumes;
 };
+
+using FoliageCandidates3D = std::function<bool(const Entity &, const WorldTransform3D &,
+    std::vector<std::size_t> &, std::vector<FoliageVolumeDraw3D> &)>;
 
 // Extracts immutable draw inputs in World order. Bounds tests may run on the
 // engine worker pool, while resource uploads and GPU commands remain on the
@@ -106,7 +102,8 @@ extractVisibleMeshes3D(const World &world, const BgfxCameraFrame3D &frame,
                        MeshInstancePreparation3D *instancePreparation = nullptr,
                        PreparedInstanceView3D *preparedInstances = nullptr,
                        const ModelSectionsResolver3D &modelSections = {},
-                       const CompiledInstanceSource3D &compiledInstances = {});
+                       const CompiledInstanceSource3D &compiledInstances = {},
+                       const FoliageCandidates3D &foliageCandidates = {});
 
 [[nodiscard]] bool terrainChunkVisible3D(const PreparedTerrainChunkLod &chunk,
                                          const WorldTransform3D &transform,

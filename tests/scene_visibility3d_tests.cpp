@@ -12,6 +12,8 @@
 #include "demi/runtime/scene/RuntimeObjectModel.h"
 #include "demi/runtime/scene/model/MeshMaterialSections3D.h"
 #include "demi/runtime/scene/model/World.h"
+#include "demi/runtime/terrain/TerrainScatterBatches.h"
+#include "demi/runtime/terrain/TerrainVegetationWorld.h"
 
 #ifdef NDEBUG
 #undef NDEBUG
@@ -38,6 +40,35 @@ Entity mesh(std::string id, const Vec3 position, const Vec3 minimum,
 }
 
 } // namespace
+
+void generatedFoliageUsesCopyBoundsInsteadOfCellOrigin() {
+  World world;
+  auto batch =
+      mesh("cell/batch", {400, 0, 0}, {-.5F, -.5F, -.5F}, {.5F, .5F, .5F});
+  batch.setComponent(TerrainScatterBatch{});
+  batch.component<MeshRendererComponent>()->cullDistance = 50;
+  MeshInstances3DComponent instances;
+  instances.setTransform("near-camera", {.position = {-400, 0, 10}});
+  instances.setTransform("beyond-cull-distance", {.position = {-400, 0, 100}});
+  batch.setComponent(std::move(instances));
+  world.entities.push_back(std::move(batch));
+
+  Entity owner;
+  owner.id = "cell";
+  owner.setComponent(Transform3DComponent{.position = {400, 0, 0}});
+  owner.setComponent(TerrainVegetationCellOwner{
+      .regionOwner = "region", .key = {}});
+  world.entities.push_back(std::move(owner));
+
+  BgfxCameraFrame3D frame;
+  frame.viewportWidth = 100;
+  frame.viewportHeight = 100;
+  const auto visible = extractVisibleMeshes3D(world, frame);
+  assert(visible.meshes.size() == 1);
+  assert(visible.meshes.front().transform.position.x == 0);
+  assert(visible.meshes.front().transform.position.z == 10);
+  assert(visible.foliageVolumes.empty());
+}
 
 void retainedSourcesObserveComponentReplacement() {
   BgfxCameraFrame3D frame;
@@ -807,6 +838,7 @@ void compiledInstancesRetainCopiesWithoutExpandingSections() {
 }
 
 int main() {
+  generatedFoliageUsesCopyBoundsInsteadOfCellOrigin();
   compiledInstancesRetainCopiesWithoutExpandingSections();
   retainedInstancesSurviveUnrelatedEntityCompaction();
   meshShadowOptOutSkipsSourcesBeforeInstanceWork();

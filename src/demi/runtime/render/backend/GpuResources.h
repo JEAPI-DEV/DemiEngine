@@ -42,6 +42,8 @@ enum class BuiltinProgram {
   Lit3DSkinned,
   Directional3D,
   Sky3D,
+  FoliageVoxel3D,
+  FoliageVoxel3DInstanced,
   Directional3DInstanced,
   Directional3DSkinned,
   PostProcess2D,

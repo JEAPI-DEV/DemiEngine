@@ -52,6 +52,17 @@ projection, vector math, quad vertex layouts and compact SDL key mappings. It
 removes 294 production-source lines without new dependencies or persistent state;
 qualification and preserved edge-case policies are recorded in the same report.
 
+Regional canopy rendering now builds real alpha-tested model voxel volumes and
+actual-placement aggregate tiles on workers. Compact GPU bricks use shared
+lighting and hit-surface depth; the obsolete synthetic-count/card pipeline is
+removed. Source rendering remains available during preparation and unsupported
+cases. The [foliage volume record](docs/foliage-volume-rendering.md) defines the
+first implementation, configurable 1 GiB admission budget and native 1440p probe.
+GPU near-geometry clusters, occlusion-driven hierarchy paging, temporal filtering
+and voxel GI remain explicit work; no reference-quality or ten-million-tree
+performance parity is claimed. The accompanying [color correction](docs/terrain-visual-quality.md)
+fixes ACES and keeps neutral resolves neutral, with real GPU pixel tests.
+
 Ground-level traversal now has a repeatable vegetation-resident profiling route.
 Terrain draws sort across regional owners, and render-request refresh uses the
 shared entity index without duplicate split demand. See
