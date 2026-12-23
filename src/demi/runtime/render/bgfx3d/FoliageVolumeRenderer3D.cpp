@@ -81,12 +81,6 @@ Vec3 centerOf(const MeshBounds3D &bounds) {
           (bounds.minimum.y + bounds.maximum.y) * .5F,
           (bounds.minimum.z + bounds.maximum.z) * .5F};
 }
-float radiusOf(const MeshBounds3D &bounds, const WorldTransform3D &transform) {
-  return std::hypot((bounds.maximum.x - bounds.minimum.x) * transform.scale.x,
-                    (bounds.maximum.y - bounds.minimum.y) * transform.scale.y,
-                    (bounds.maximum.z - bounds.minimum.z) * transform.scale.z) *
-         .5F;
-}
 float distanceTo(Vec3 a, Vec3 b) {
   return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
@@ -130,21 +124,49 @@ struct FoliageVolumeRenderer3D::State {
     std::unique_ptr<FoliageVoxelBrick3D> gpu;
     bool visited = false;
   };
+  struct PreparedNode {
+    Vec3 center;
+    float radius = 0;
+    float nearestDistance = 0;
+    float aggregateCoverage = 0;
+  };
   struct PreparedCopy {
     WorldTransform3D transform;
     Vec3 sphereCenter;
     float sphereRadius = 0;
     float scale = 1;
+    float positionDistance = 0;
+    float voxelCoverage = 0;
+  };
+  struct SelectionKey {
+    Vec3 cameraPosition;
+    float pixelHeight = 0;
+    float tangent = 0;
+    float orthographicSize = 0;
+    float cullDistance = 0;
+    bool perspective = true;
+    bool operator==(const SelectionKey &other) const {
+      return cameraPosition.x == other.cameraPosition.x &&
+             cameraPosition.y == other.cameraPosition.y &&
+             cameraPosition.z == other.cameraPosition.z &&
+             pixelHeight == other.pixelHeight && tangent == other.tangent &&
+             orthographicSize == other.orthographicSize &&
+             cullDistance == other.cullDistance &&
+             perspective == other.perspective;
+    }
   };
   struct Entry {
     std::uint64_t revision = 0;
     Vec3 meshSize;
     std::shared_ptr<Prototype> prototype;
+    std::vector<PreparedNode> preparedNodes;
     std::vector<PreparedCopy> preparedCopies;
+    SelectionKey selectionKey;
     WorldTransform3D preparedOwner{};
     Vec3 preparedMeshSize;
     std::uint64_t preparedPresentation = 0;
     bool preparedValid = false;
+    bool selectionValid = false;
     std::shared_ptr<Work> work;
     FoliageTileHierarchy3D hierarchy;
     std::vector<std::unique_ptr<FoliageVoxelBrick3D>> meshes;
@@ -163,6 +185,7 @@ struct FoliageVolumeRenderer3D::State {
   std::size_t uploadedBytesThisPresentation = 0;
   std::size_t tileUploadsThisPresentation = 0;
   std::size_t tileEvictionsThisPresentation = 0;
+  std::size_t selectionPreparationsThisPresentation = 0;
   std::size_t tileBudgetMisses = 0;
   bool enabled = true;
   std::size_t maximumResidentBytes = FallbackResidentBytes;
@@ -311,6 +334,8 @@ FoliageVolumeRenderer3D::statistics() const {
   }
   result.tileUploadsThisPresentation = state_->tileUploadsThisPresentation;
   result.tileEvictionsThisPresentation = state_->tileEvictionsThisPresentation;
+  result.selectionPreparationsThisPresentation =
+      state_->selectionPreparationsThisPresentation;
   result.budgetMisses = state_->tileBudgetMisses;
   return result;
 }
@@ -325,6 +350,7 @@ bool FoliageVolumeRenderer3D::beginPresentation(
   state.uploadedBytesThisPresentation = 0;
   state.tileUploadsThisPresentation = 0;
   state.tileEvictionsThisPresentation = 0;
+  state.selectionPreparationsThisPresentation = 0;
   state.tileBudgetMisses = 0;
   if (!state.enabled) {
     return true;
@@ -530,7 +556,8 @@ bool FoliageVolumeRenderer3D::select(
     const Entity &entity, const WorldTransform3D &owner,
     const BgfxCameraFrame3D &frame, const BgfxCameraFrame3D &lodCamera,
     std::vector<std::size_t> &ordinaryCopies,
-    std::vector<FoliageVolumeDraw3D> &draws) {
+    std::vector<FoliageVolumeDraw3D> &draws,
+    const SceneFrustum3D *frustumOverride) {
   auto found = state_->entries.find(entity.id);
   if (found == state_->entries.end() || !found->second.ready) {
     return false;
@@ -543,7 +570,12 @@ bool FoliageVolumeRenderer3D::select(
                    mesh.color.b * surface.baseColor[2], 1};
   const auto camera = lodCamera.lodPosition.value_or(lodCamera.position);
   const auto projection = lodProjection(lodCamera);
-  const SceneFrustum3D frustum(frame);
+  std::unique_ptr<SceneFrustum3D> ownedFrustum;
+  const SceneFrustum3D *frustum = frustumOverride;
+  if (frustum == nullptr) {
+    ownedFrustum = std::make_unique<SceneFrustum3D>(frame);
+    frustum = ownedFrustum.get();
+  }
   const auto &hierarchy = entry.hierarchy;
   const auto &prototype = *entry.prototype->volume;
   if (!entry.preparedValid ||
@@ -567,42 +599,87 @@ bool FoliageVolumeRenderer3D::select(
           boundsHalf.x * transform.scale.x,
           boundsHalf.y * transform.scale.y,
           boundsHalf.z * transform.scale.z};
-      entry.preparedCopies[index] = {
-          .transform = transform,
-          .sphereCenter = transformPoint3D(transform, boundsCenter),
-          .sphereRadius = std::sqrt(scaledHalf.x * scaledHalf.x +
-                                     scaledHalf.y * scaledHalf.y +
-                                     scaledHalf.z * scaledHalf.z),
-          .scale = scaleOf(transform),
-      };
+      auto &prepared = entry.preparedCopies[index];
+      prepared.transform = transform;
+      prepared.sphereCenter = transformPoint3D(transform, boundsCenter);
+      prepared.sphereRadius =
+          std::sqrt(scaledHalf.x * scaledHalf.x +
+                     scaledHalf.y * scaledHalf.y +
+                     scaledHalf.z * scaledHalf.z);
+      prepared.scale = scaleOf(transform);
     }
     entry.preparedOwner = owner;
     entry.preparedMeshSize = mesh.size;
     entry.preparedPresentation = state_->presentation;
     entry.preparedValid = true;
+    entry.selectionValid = false;
+  }
+  const State::SelectionKey selectionKey{
+      .cameraPosition = camera,
+      .pixelHeight = projection.height,
+      .tangent = projection.tangent,
+      .orthographicSize = projection.orthographicSize,
+      .cullDistance = mesh.cullDistance,
+      .perspective = projection.perspective};
+  if (!entry.selectionValid || !(entry.selectionKey == selectionKey)) {
+    entry.preparedNodes.resize(hierarchy.nodes.size());
+    for (std::size_t index = 0; index < hierarchy.nodes.size(); ++index) {
+      const auto &node = hierarchy.nodes[index];
+      const auto center = transformPoint3D(owner, centerOf(node.bounds));
+      // Match SceneFrustum3D::visible(MeshBounds3D, transform) exactly.
+      const Vec3 half{
+          (node.bounds.maximum.x - node.bounds.minimum.x) * .5F *
+              owner.scale.x,
+          (node.bounds.maximum.y - node.bounds.minimum.y) * .5F *
+              owner.scale.y,
+          (node.bounds.maximum.z - node.bounds.minimum.z) * .5F *
+              owner.scale.z};
+      const float radius = std::sqrt(half.x * half.x + half.y * half.y +
+                                      half.z * half.z);
+      const float distance = distanceTo(camera, center);
+      const float nearest = std::max(distance - radius, 0.F);
+      const float error = node.geometricError * scaleOf(owner) *
+                          projection.pixelsPerUnit(nearest);
+      const bool crossesCullBoundary =
+          mesh.cullDistance > 0 && distance + radius >= mesh.cullDistance;
+      const float aggregateCoverage =
+          node.count >= MinimumAggregateInstances && !crossesCullBoundary
+              ? tierCoverage(error)
+              : 0.0F;
+      entry.preparedNodes[index] = {
+          .center = center,
+          .radius = radius,
+          .nearestDistance = nearest,
+          .aggregateCoverage = aggregateCoverage};
+    }
+    for (auto &prepared : entry.preparedCopies) {
+      prepared.positionDistance =
+          distanceTo(camera, prepared.transform.position);
+      const float nearDistance =
+          std::max(distanceTo(camera, prepared.sphereCenter) -
+                        prepared.sphereRadius,
+                    0.F);
+      const float prototypeError =
+          prototype.geometricError * prepared.scale *
+          projection.pixelsPerUnit(nearDistance);
+      prepared.voxelCoverage = tierCoverage(prototypeError);
+    }
+    entry.selectionKey = selectionKey;
+    entry.selectionValid = true;
+    ++state_->selectionPreparationsThisPresentation;
   }
   ordinaryCopies.clear();
   const auto visit = [&](auto &&self, std::size_t index) -> void {
     const auto &node = hierarchy.nodes[index];
-    if (!frustum.visible(node.bounds, owner)) {
+    const auto &preparedNode = entry.preparedNodes[index];
+    if (mesh.cullDistance > 0 &&
+        preparedNode.nearestDistance >= mesh.cullDistance) {
       return;
     }
-    const auto center = transformPoint3D(owner, centerOf(node.bounds));
-    const auto radius = radiusOf(node.bounds, owner);
-    const float distance = distanceTo(camera, center);
-    const float nearest = std::max(distance - radius, 0.F);
-    if (mesh.cullDistance > 0 && nearest >= mesh.cullDistance) {
+    if (!frustum->visibleSphere(preparedNode.center, preparedNode.radius)) {
       return;
     }
-    const bool crossesCullBoundary =
-        mesh.cullDistance > 0 && distance + radius >= mesh.cullDistance;
-    const float error = node.geometricError * scaleOf(owner) *
-                        projection.pixelsPerUnit(nearest);
-    const float aggregateCoverage =
-        node.count >= MinimumAggregateInstances && !crossesCullBoundary
-            ? tierCoverage(error)
-            : 0.0F;
-    if (aggregateCoverage >= 1.0F) {
+    if (preparedNode.aggregateCoverage >= 1.0F) {
       if (const FoliageVoxelBrick3D *brick =
               state_->uploadTile(entry, index)) {
         draws.push_back({brick, owner, tint, surface.roughness, node.count,
@@ -611,14 +688,14 @@ bool FoliageVolumeRenderer3D::select(
       }
       // Residency is still catching up; use finer ready levels this frame so
       // the forest never disappears while a tile uploads.
-    } else if (aggregateCoverage > 0.0F) {
+    } else if (preparedNode.aggregateCoverage > 0.0F) {
       // Crossfade: keep finer geometry/source visible underneath while the
       // aggregate tile dissolves in over it.
       if (const FoliageVoxelBrick3D *brick =
               state_->uploadTile(entry, index)) {
         draws.push_back(
             {brick, owner, tint, surface.roughness, node.count, true,
-             transitionDither(aggregateCoverage)});
+             transitionDither(preparedNode.aggregateCoverage)});
       }
     }
     if (!node.leaf) {
@@ -630,29 +707,21 @@ bool FoliageVolumeRenderer3D::select(
          ++offset) {
       const auto copy = hierarchy.order[offset];
       const State::PreparedCopy &prepared = entry.preparedCopies[copy];
-      const auto &transform = prepared.transform;
       if (mesh.cullDistance > 0 &&
-          distanceTo(camera, transform.position) >= mesh.cullDistance) {
+          prepared.positionDistance >= mesh.cullDistance) {
         continue;
       }
-      if (!frustum.visibleSphere(prepared.sphereCenter,
-                                  prepared.sphereRadius)) {
+      if (!frustum->visibleSphere(prepared.sphereCenter,
+                                   prepared.sphereRadius)) {
         continue;
       }
-      const auto nearDistance =
-          std::max(distanceTo(camera, prepared.sphereCenter) -
-                        prepared.sphereRadius,
-                    0.F);
-      const float prototypeError = prototype.geometricError * prepared.scale *
-                                   projection.pixelsPerUnit(nearDistance);
-      const float voxelCoverage = tierCoverage(prototypeError);
-      if (voxelCoverage >= 1.0F && entry.prototype->gpu) {
-        draws.push_back({entry.prototype->gpu.get(), transform, tint,
+      if (prepared.voxelCoverage >= 1.0F && entry.prototype->gpu) {
+        draws.push_back({entry.prototype->gpu.get(), prepared.transform, tint,
                          surface.roughness, 1, false, 0.0F});
-      } else if (voxelCoverage > 0.0F && entry.prototype->gpu) {
-        draws.push_back({entry.prototype->gpu.get(), transform, tint,
+      } else if (prepared.voxelCoverage > 0.0F && entry.prototype->gpu) {
+        draws.push_back({entry.prototype->gpu.get(), prepared.transform, tint,
                          surface.roughness, 1, false,
-                         transitionDither(voxelCoverage)});
+                         transitionDither(prepared.voxelCoverage)});
         ordinaryCopies.push_back(copy);
       } else {
         ordinaryCopies.push_back(copy);

@@ -2,6 +2,8 @@
 #include "demi/runtime/render/bgfx3d/FoliageTileHierarchy3D.h"
 #include "demi/runtime/render/bgfx3d/FoliageVolumeRenderer3D.h"
 #include "demi/runtime/render/bgfx3d/MeshTransform3D.h"
+#include "demi/runtime/render/bgfx3d/PreparedInstanceView3D.h"
+#include "demi/runtime/render/bgfx3d/SceneVisibility3D.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshInstances3DComponent.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
 #include "demi/runtime/scene/components/3dcomponents/Transform3DComponent.h"
@@ -158,6 +160,7 @@ void selectionAndLifetime() {
   assert(ordinary.empty());
   assert(draws.size() == 1 && draws.front().aggregate);
   assert(draws.front().sourceInstances == 64);
+  assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
   assert(draws.front().transform.position.x == 10000);
   // Only the selected root tile owns a GPU brick; the other hierarchy levels
   // stay CPU-owned until a camera actually selects them.
@@ -178,6 +181,7 @@ void selectionAndLifetime() {
   assert(std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
     return draw.aggregate && draw.sourceInstances == 32;
   }));
+  assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
   const auto midAggregateResidency = renderer.statistics();
   assert(midAggregateResidency.uploadedTiles == 3);
   assert(midAggregateResidency.tileUploadsThisPresentation == 2);
@@ -199,6 +203,25 @@ void selectionAndLifetime() {
   assert(!ordinary.empty());
   assert(draws.empty());
 
+  // Directional shadow cascades share the main camera's LOD projection while
+  // their own orthographic frusta differ. All four views reuse one selection
+  // preparation instead of rebuilding hierarchy and per-copy tiers per cascade.
+  begin();
+  for (int cascade = 0; cascade < 4; ++cascade) {
+    auto shadow = far;
+    shadow.pass = BgfxCameraPass3D::Shadow;
+    shadow.camera.perspective = false;
+    shadow.camera.orthographicSize = 40.F * std::pow(2.F, float(cascade));
+    shadow.position = {10000.F + float(cascade) * 10.F, 160.F, 20000.F};
+    shadow.forward = {0.F, -1.F, 0.F};
+    shadow.up = {0.F, 0.F, 1.F};
+    ordinary.clear();
+    draws.clear();
+    assert(renderer.select(world.entities.front(), owner, shadow, far,
+                           ordinary, draws));
+    assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
+  }
+
   // In the narrow band after the voxel switch threshold both representations
   // are submitted: the voxel tile dissolves in over still-visible sources.
   auto transition = far;
@@ -206,6 +229,7 @@ void selectionAndLifetime() {
   begin();
   assert(select(transition));
   assert(!ordinary.empty() && !draws.empty());
+  assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
   assert(std::all_of(draws.begin(), draws.end(), [](const auto &draw) {
     return !draw.aggregate && draw.sourceInstances == 1 && draw.dither > 0.0F &&
            draw.dither < 1.0F;
@@ -230,6 +254,7 @@ void selectionAndLifetime() {
     moving.position = position;
     moving.forward = forward;
     assert(select(moving));
+    assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
     std::size_t accounted = ordinary.size();
     bool transitioning = false;
     for (const auto &draw : draws) {
@@ -264,11 +289,140 @@ void selectionAndLifetime() {
   assert(!renderer.select(replacement.entities.front(), {}, far, far, ordinary,
                           draws));
 }
+void shadowCascadesPreserveFoliageSelection() {
+  BgfxGraphicsDevice graphics;
+  std::string error;
+  assert(graphics.initialize(
+      {.api = GraphicsApi::Noop, .width = 64, .height = 64}, error));
+  auto resources = createBgfxGpuResources();
+  JobSystem jobs(1);
+  FoliageVolumeRenderer3D renderer(*resources, jobs);
+  auto volume = std::make_shared<const FoliageVoxelVolume3D>(solid());
+  World world;
+  Entity entity;
+  entity.id = "shadow-canopy";
+  entity.setComponent(Transform3DComponent{.position = {10000, 50, 20000}});
+  entity.setComponent(TerrainScatterBatch{.hierarchical = true});
+  entity.setComponent(MeshRendererComponent{.model = "asset://test/tree"});
+  MeshInstances3DComponent instances;
+  for (unsigned index = 0; index < 64; ++index) {
+    instances.setTransform(
+        std::to_string(index),
+        {.position = {float(index % 8) * 4, 0, float(index / 8) * 4}});
+  }
+  entity.setComponent(std::move(instances));
+  world.entities.push_back(std::move(entity));
+
+  MeshInstancePreparation3D preparation;
+  assert(renderer.beginPresentation(
+      world, preparation.worldSources(world),
+      [&](std::string_view) { return volume; }, error));
+  static_cast<void>(graphics.endFrame());
+
+  BgfxCameraFrame3D lodCamera;
+  lodCamera.position = {10000, 50, 0};
+  lodCamera.viewportWidth = 2560;
+  lodCamera.viewportHeight = 1440;
+  lodCamera.camera.farClip = 50000;
+  std::vector<std::size_t> ordinary;
+  std::vector<FoliageVolumeDraw3D> draws;
+  const WorldTransform3D owner{{10000, 50, 20000}};
+  const auto ready = [&] {
+    draws.clear();
+    return renderer.select(world.entities.front(), owner, lodCamera,
+                           lodCamera, ordinary, draws);
+  };
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!ready()) {
+    assert(std::chrono::steady_clock::now() < deadline);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    preparation.reset();
+    assert(renderer.beginPresentation(
+        world, preparation.worldSources(world),
+        [&](std::string_view) { return volume; }, error));
+    static_cast<void>(graphics.endFrame());
+  }
+
+  std::array<BgfxCameraFrame3D, 4> cascades;
+  for (std::size_t index = 0; index < cascades.size(); ++index) {
+    auto &frame = cascades[index];
+    frame.viewId = static_cast<std::uint16_t>(index);
+    frame.position = {10000, 200, 20000};
+    frame.forward = {0, -1, 0};
+    frame.up = {0, 0, 1};
+    frame.lodPosition = Vec3{10000, 50, 0};
+    frame.viewportWidth = frame.viewportHeight = 512;
+    frame.camera.perspective = false;
+    frame.camera.orthographicSize = 40.F * (1.F + float(index));
+    frame.camera.nearClip = .001F;
+    frame.camera.farClip = 500.F;
+    frame.pass = BgfxCameraPass3D::Shadow;
+    frame.shadowModelLodDistanceFloor = 20.F * float(index);
+  }
+  const ModelBoundsResolver3D bounds = [](std::string_view) {
+    return std::optional<MeshBounds3D>(
+        MeshBounds3D{{-1, -1, -1}, {1, 1, 1}});
+  };
+  MeshInstancePreparation3D referencePreparation;
+  std::array<PreparedInstanceView3D, 4> referenceViews;
+  std::array<PreparedInstanceView3D, 4> cachedViews;
+  ShadowCasterCache3D cache;
+  prepareShadowCasters3D(cache, world, cascades.front(), preparation, nullptr,
+                          nullptr, bounds);
+  assert(cache.statistics().candidateSources == 1);
+  std::size_t totalAggregateDraws = 0;
+  for (std::size_t index = 0; index < cascades.size(); ++index) {
+    const auto foliage = [&](const Entity &source,
+                               const WorldTransform3D &sourceOwner,
+                               std::vector<std::size_t> &copies,
+                               std::vector<FoliageVolumeDraw3D> &selected) {
+      return renderer.select(source, sourceOwner, cascades[index], lodCamera,
+                              copies, selected);
+    };
+    const auto reference = extractVisibleMeshes3D(
+        world, cascades[index], nullptr, nullptr, &lodCamera, nullptr, nullptr,
+        nullptr, nullptr, bounds, &referencePreparation,
+        &referenceViews[index], {}, {}, foliage);
+    const auto cached = extractVisibleMeshes3D(
+        world, cascades[index], nullptr, nullptr, &lodCamera, nullptr, nullptr,
+        nullptr, nullptr, bounds, &preparation, &cachedViews[index], {}, {},
+        foliage, &cache);
+    assert(cached.scannedSources == cache.statistics().candidateSources);
+    assert(cached.meshes.size() == reference.meshes.size());
+    assert(cached.foliageVolumes.size() == reference.foliageVolumes.size());
+    for (std::size_t draw = 0; draw < cached.meshes.size(); ++draw) {
+      assert(cached.meshes[draw].entity == reference.meshes[draw].entity);
+      assert(cached.meshes[draw].transform.position.x ==
+             reference.meshes[draw].transform.position.x);
+      assert(cached.meshes[draw].transform.position.z ==
+             reference.meshes[draw].transform.position.z);
+      assert(cached.meshes[draw].foliageDetailed ==
+             reference.meshes[draw].foliageDetailed);
+    }
+    for (std::size_t draw = 0; draw < cached.foliageVolumes.size(); ++draw) {
+      const auto &left = cached.foliageVolumes[draw];
+      const auto &right = reference.foliageVolumes[draw];
+      assert(left.brick == right.brick);
+      assert(left.aggregate == right.aggregate);
+      assert(left.sourceInstances == right.sourceInstances);
+      assert(left.dither == right.dither);
+      assert(left.transform.position.x == right.transform.position.x);
+      assert(left.transform.position.z == right.transform.position.z);
+      totalAggregateDraws += left.aggregate ? 1U : 0U;
+    }
+    assert(cache.statistics().extractedViews == index + 1);
+    assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
+  }
+  assert(totalAggregateDraws > 0);
+}
+
 } // namespace
 int main() {
   surfaceAndOpacity();
   actualPlacementHierarchy();
   selectionAndLifetime();
+  shadowCascadesPreserveFoliageSelection();
   std::cout
       << "PASS: real foliage voxelization, tile ownership and retirement\n";
 }

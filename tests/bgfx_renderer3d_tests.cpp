@@ -3291,6 +3291,41 @@ int main() {
     assert(gpuTerrain.terrainStatistics().triangles == 16 * 16 * 2);
     static_cast<void>(graphics.endFrame());
   }
+  {
+    TextureCapture shadowCapture(*commands);
+    BgfxRenderer3D shadowRenderer(*resources, shadowCapture);
+    assert(shadowRenderer.initialize(error));
+    World shadowWorld;
+    Entity sun;
+    sun.id = "cached-sun";
+    sun.setComponent(DirectionalLightComponent{.castsShadows = true});
+    sun.setComponent(Environment3DComponent{.shadowCascades = 4});
+    shadowWorld.entities.push_back(std::move(sun));
+    shadowWorld.entities.push_back(shape("near-caster", "cube", {0, 0, 0}));
+    shadowWorld.entities.push_back(shape("far-caster", "cube", {55, 0, -35}));
+    auto noCast = shape("no-cast-filler", "cube", {0, 0, -2});
+    noCast.component<MeshRendererComponent>()->castsShadows = false;
+    shadowWorld.entities.push_back(std::move(noCast));
+    RuntimeProfiler::setEnabled(true);
+    RuntimeProfiler::beginFrame();
+    assert(shadowRenderer.renderFrame(shadowWorld, frame, 0.016F, error));
+    static_cast<void>(graphics.endFrame());
+    const auto shadowEntries = RuntimeProfiler::frameEntries();
+    const auto gauge = [&](std::string_view name) {
+      const auto found = std::find_if(
+          shadowEntries.begin(), shadowEntries.end(),
+          [name](const auto &entry) { return entry.name == name; });
+      assert(found != shadowEntries.end() && found->hasGauge);
+      return found->gauge;
+    };
+    assert(gauge("Renderer3D.shadow_cascades") == 4);
+    assert(gauge("Renderer3D.shadow_candidate_sources") == 2);
+    assert(gauge("Renderer3D.shadow_candidate_views") == 4);
+    assert(gauge("Renderer3D.shadow_triangles") > 0);
+    assert(shadowRenderer.statistics().shadowPasses == 4);
+    RuntimeProfiler::setEnabled(false);
+    shadowRenderer.shutdown();
+  }
   renderer.shutdown();
   renderer.shutdown();
   commands.reset();

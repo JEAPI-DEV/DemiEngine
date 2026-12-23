@@ -19,6 +19,7 @@ void BgfxRenderer3D::beginPresentation() {
   for (auto &instances : shadowInstances_) {
     instances.reset();
   }
+  shadowCasters_.reset();
   instancePreparation_.reset();
   primitiveSurfaces_.reset();
   opaqueCapture_.beginPresentation();

@@ -848,8 +848,206 @@ void compiledInstancesRetainCopiesWithoutExpandingSections() {
   assert(ordinary.meshes.size() == 2 && sectionQueries == 2);
 }
 
+void shadowCascadesReusePreparedCandidates()
+{
+  World world;
+  for (int index = 0; index < 200; ++index) {
+    auto filler = mesh("filler-" + std::to_string(index), {0, 0, -500},
+                        {-1, -1, -1}, {1, 1, 1});
+    filler.component<MeshRendererComponent>()->castsShadows = false;
+    world.entities.push_back(std::move(filler));
+  }
+  world.entities.push_back(mesh("near", {0, 0, 5}, {-1, -1, -1}, {1, 1, 1}));
+  world.entities.push_back(
+      mesh("far", {55, 0, 40}, {-1, -1, -1}, {1, 1, 1}));
+  auto trees = mesh("trees", {}, {-.5F, -.5F, -.5F}, {.5F, .5F, .5F});
+  trees.component<MeshRendererComponent>()->cullDistance = 120.F;
+  MeshInstances3DComponent placements;
+  placements.setTransform("near", {.position = {0, 0, 6}});
+  placements.setTransform("outside-near-hull", {.position = {6, 0, 5}});
+  placements.setTransform("mid", {.position = {20, 0, 20}});
+  placements.setTransform("far", {.position = {45, 0, 30}});
+  placements.setTransform("outside-cull",
+                           {.position = {500, 0, 6}});
+  trees.setComponent(std::move(placements));
+  world.entities.push_back(std::move(trees));
+  auto model = mesh("model", {0, 0, 5}, {-1, -1, -1}, {1, 1, 1});
+  auto *modelAppearance = model.component<MeshRendererComponent>();
+  modelAppearance->model = "asset://high";
+  modelAppearance->mediumLodModel = "asset://medium";
+  modelAppearance->mediumLodDistance = 20.F;
+  modelAppearance->lowLodModel = "asset://low";
+  modelAppearance->lowLodDistance = 60.F;
+  world.entities.push_back(std::move(model));
+
+  MeshMaterialSections3D high;
+  high.sections = {{.id = "high_a", .firstIndex = 0, .indexCount = 6},
+                   {.id = "high_b", .firstIndex = 6, .indexCount = 6}};
+  MeshMaterialSections3D medium;
+  medium.sections = {{.id = "medium", .firstIndex = 0, .indexCount = 12}};
+  MeshMaterialSections3D low;
+  low.sections = {{.id = "low", .firstIndex = 0, .indexCount = 6}};
+
+  std::array<BgfxCameraFrame3D, 4> cascades;
+  const std::array<float, 4> sizes{20.F, 60.F, 140.F, 300.F};
+  const std::array<float, 4> lodFloors{0.F, 25.F, 65.F, 120.F};
+  for (std::size_t index = 0; index < cascades.size(); ++index) {
+    auto &frame = cascades[index];
+    frame.viewId = static_cast<std::uint16_t>(index);
+    frame.position = {0, 100, 0};
+    frame.forward = {0, -1, 0};
+    frame.up = {0, 0, 1};
+    frame.lodPosition = Vec3{0, 0, 0};
+    frame.viewportWidth = frame.viewportHeight = 128;
+    frame.camera.perspective = false;
+    frame.camera.orthographicSize = sizes[index];
+    frame.camera.nearClip = 0.001F;
+    frame.camera.farClip = 500.F;
+    frame.pass = BgfxCameraPass3D::Shadow;
+    frame.shadowModelLodDistanceFloor = lodFloors[index];
+  }
+
+  // The near cascade also restricts casters through the receiver hull. Copies
+  // inside its orthographic projection but outside the receiver slice stay
+  // excluded in both the reference and cached extraction paths.
+  cascades.front().shadowCasterHull.count = 1;
+  cascades.front().shadowCasterHull.origin = {0, 0, 0};
+  cascades.front().shadowCasterHull.planes[0] = {1, 0, 0, .5F};
+
+  BgfxCameraFrame3D activeFrame = cascades.front();
+  const ModelSectionsResolver3D sections = [&](const VisibleMesh3D &draw,
+                                                Vec3 camera) {
+    const auto &mesh = *draw.preparedSource->mesh;
+    const auto selected = selectModelLodGeometry3D(
+        mesh, draw.transform.position, camera, false,
+        staticShadowModelLodFloor3D(draw, activeFrame, true));
+    assert(!selected.isCulled);
+    if (*selected.model == "asset://low") {
+      return &low;
+    }
+    return *selected.model == "asset://medium" ? &medium : &high;
+  };
+  const auto assertParity = [](const SceneVisibility3D &actual,
+                                const SceneVisibility3D &expected) {
+    assert(actual.meshes.size() == expected.meshes.size());
+    for (std::size_t index = 0; index < actual.meshes.size(); ++index) {
+      const auto &left = actual.meshes[index];
+      const auto &right = expected.meshes[index];
+      assert(left.entity == right.entity);
+      assert(left.transform.position.x == right.transform.position.x);
+      assert(left.transform.position.y == right.transform.position.y);
+      assert(left.transform.position.z == right.transform.position.z);
+      assert(left.materialSection == right.materialSection);
+      assert(left.modelSections == right.modelSections);
+      assert((left.preparedModelMatrix == nullptr) ==
+             (right.preparedModelMatrix == nullptr));
+      if (left.preparedModelMatrix) {
+        assert(*left.preparedModelMatrix == *right.preparedModelMatrix);
+      }
+    }
+    assert(actual.considered == expected.considered);
+    assert(actual.culled == expected.culled);
+    assert(actual.instanceNodesTested == expected.instanceNodesTested);
+    assert(actual.instanceCopiesExamined == expected.instanceCopiesExamined);
+    assert(actual.instanceCopiesRejectedByIndex ==
+           expected.instanceCopiesRejectedByIndex);
+    assert(actual.shadowHullSourcesRejected ==
+           expected.shadowHullSourcesRejected);
+    assert(actual.shadowHullCopiesRejectedByIndex ==
+           expected.shadowHullCopiesRejectedByIndex);
+    assert(actual.shadowHullCopiesRejected ==
+           expected.shadowHullCopiesRejected);
+    assert(actual.sectionSourcesExamined == expected.sectionSourcesExamined);
+    assert(actual.sectionCopiesExamined == expected.sectionCopiesExamined);
+    assert(actual.sectionDrawsEmitted == expected.sectionDrawsEmitted);
+    assert(actual.foliageVolumes.size() == expected.foliageVolumes.size());
+  };
+
+  MeshInstancePreparation3D referencePreparation;
+  std::array<PreparedInstanceView3D, 4> referenceViews;
+  MeshInstancePreparation3D cachedPreparation;
+  std::array<PreparedInstanceView3D, 4> cachedViews;
+  ShadowCasterCache3D cache;
+  prepareShadowCasters3D(cache, world, cascades.front(),
+                          cachedPreparation, nullptr, nullptr, {});
+  assert(cache.statistics().candidateSources == 4);
+  assert(cache.statistics().instancedSources == 1);
+  assert(cache.statistics().candidateSources < world.entities.size());
+
+  std::array<bool, 3> selectedLods{};
+  bool sawFarCaster = false;
+  bool sawNearWithoutFar = false;
+  for (std::size_t index = 0; index < cascades.size(); ++index) {
+    activeFrame = cascades[index];
+    const auto reference = extractVisibleMeshes3D(
+        world, cascades[index], nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, {}, &referencePreparation, &referenceViews[index],
+        sections);
+    const auto cached = extractVisibleMeshes3D(
+        world, cascades[index], nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, {}, &cachedPreparation, &cachedViews[index],
+        sections, {}, {}, &cache);
+    assertParity(cached, reference);
+    assert(reference.scannedSources == world.entities.size());
+    assert(reference.shadowCandidateSources == 0);
+    assert(cached.scannedSources == cache.statistics().candidateSources);
+    assert(cached.shadowCandidateSources == cache.statistics().candidateSources);
+    assert(cache.statistics().extractedViews == index + 1);
+    if (index == 0) {
+      assert(cached.shadowHullCopiesRejectedByIndex +
+                 cached.shadowHullCopiesRejected >
+             0);
+    }
+    if (cached.meshes.empty()) {
+      continue;
+    }
+    bool hasFar = false;
+    bool hasNear = false;
+    for (const auto &draw : cached.meshes) {
+      hasFar = hasFar || draw.entity->id == "far";
+      hasNear = hasNear || draw.entity->id == "near";
+      assert(draw.entity->id != "trees" ||
+             draw.transform.position.x < 100.F);
+      if (draw.entity->id == "model") {
+        if (draw.modelSections == &high) {
+          selectedLods[0] = true;
+        } else if (draw.modelSections == &medium) {
+          selectedLods[1] = true;
+        } else if (draw.modelSections == &low) {
+          selectedLods[2] = true;
+        }
+      }
+    }
+    sawFarCaster = sawFarCaster || hasFar;
+    sawNearWithoutFar = sawNearWithoutFar || (hasNear && !hasFar);
+  }
+  assert(sawFarCaster && sawNearWithoutFar);
+  assert(selectedLods[0] && selectedLods[1] && selectedLods[2]);
+
+  // A cache prepared for one render mask is not silently reused by a view that
+  // filters sources differently; extraction falls back to the full scan.
+  auto masked = cascades.front();
+  masked.camera.renderMask = "other";
+  activeFrame = masked;
+  MeshInstancePreparation3D maskedPreparation;
+  PreparedInstanceView3D maskedReferenceView;
+  const auto maskedReference = extractVisibleMeshes3D(
+      world, masked, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr, {}, &maskedPreparation, &maskedReferenceView, sections);
+  PreparedInstanceView3D maskedCachedView;
+  const auto maskedCached = extractVisibleMeshes3D(
+      world, masked, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr, {}, &cachedPreparation, &maskedCachedView, sections, {}, {},
+      &cache);
+  assertParity(maskedCached, maskedReference);
+  assert(maskedCached.scannedSources == world.entities.size());
+  assert(maskedCached.shadowCandidateSources == 0);
+  assert(cache.statistics().extractedViews == cascades.size());
+}
+
 int main() {
   generatedFoliageUsesCopyBoundsInsteadOfCellOrigin();
+  shadowCascadesReusePreparedCandidates();
   compiledInstancesRetainCopiesWithoutExpandingSections();
   retainedInstancesSurviveUnrelatedEntityCompaction();
   meshShadowOptOutSkipsSourcesBeforeInstanceWork();

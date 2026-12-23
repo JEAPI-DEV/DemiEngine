@@ -108,6 +108,12 @@ void recordInstanceCullingStatistics(const SceneVisibility3D &result,
                               result.instanceCopiesExamined);
     RuntimeProfiler::setGauge(prefix + "copies_rejected_by_index",
                               result.instanceCopiesRejectedByIndex);
+    RuntimeProfiler::setGauge("Renderer3D.view." + std::to_string(viewId) +
+                                   ".sources_scanned",
+                               double(result.scannedSources));
+    RuntimeProfiler::setGauge("Renderer3D.view." + std::to_string(viewId) +
+                                   ".shadow_candidates_reused",
+                               double(result.shadowCandidateSources));
   }
 }
 
@@ -236,20 +242,48 @@ float windBoundsExpansion(const Entity &entity,
   return expansion;
 }
 
+void prepareSourceGeometry(
+    const Entity &entity, MeshInstancePreparation3D::EntitySource &source,
+    const ModelBoundsResolver3D &modelBounds,
+    const MaterialLibrary *materials) {
+  if (source.geometryPrepared) {
+    return;
+  }
+  const auto &mesh = *source.mesh;
+  const auto &transform = *source.transform;
+  const auto *terrain = source.terrain;
+  const auto *chunk =
+      terrain && terrain->chunk ? terrain->chunk.get() : nullptr;
+  const bool instanced = source.instances != nullptr;
+  const auto localBounds =
+      instanced ? std::nullopt : localMeshBounds(entity, modelBounds);
+  const auto bounds =
+      worldBounds(mesh, transform, entityMeshDents3D(entity), chunk,
+                  std::nullopt, localBounds);
+  source.bounds = {bounds.center,
+                   bounds.radius + windBoundsExpansion(entity, materials)};
+  source.bounded = localBounds.has_value() || chunk != nullptr;
+  source.geometryPrepared = true;
+}
+
 void appendVisibleInstances(
     const World &world, const VisibleMesh3D &source,
     const MeshInstances3DComponent &instances, SceneVisibility3D &result,
     const MaterialLibrary *materials, const ModelBoundsResolver3D &models,
     const ViewFrustum &frustum, Vec3 lodPosition,
     MeshInstancePreparation3D *presentationPreparation,
-    const FoliageCandidates3D &foliageCandidates) {
+    const FoliageCandidates3D &foliageCandidates,
+    MeshInstancePreparation3D::Source *preparedSource = nullptr) {
   ProfileScope instanceScope("Renderer3D.extract_instance_copies");
   const auto &mesh = *source.entity->component<MeshRendererComponent>();
   MeshInstancePreparation3D uncached;
   auto &preparation =
       presentationPreparation ? *presentationPreparation : uncached;
   auto &prepared =
-      preparation.source(world, *source.entity, source.transform, instances);
+      preparedSource != nullptr
+          ? *preparedSource
+          : preparation.source(world, *source.entity, source.transform,
+                                instances);
   if (!prepared.geometryPrepared) {
     const auto oldBounds = prepared.localBounds;
     const auto oldCenter = prepared.localCenter;
@@ -402,7 +436,7 @@ void appendVisibleInstances(
       }
     }
     const std::array<float, 16> *modelMatrix = nullptr;
-    if (presentationPreparation) {
+    if (presentationPreparation || preparedSource != nullptr) {
       if (!copy.modelMatrix) {
         copy.modelMatrix = composeMeshTransform3D(*copy.world, mesh.size);
       }
@@ -474,6 +508,90 @@ std::size_t PreparedInstanceView3D::capacityHint() const {
   }
   return capacity;
 }
+
+struct ShadowCasterCache3D::Impl {
+  const World *world = nullptr;
+  std::string renderMask;
+  std::vector<std::size_t> sourceIndices;
+  std::vector<MeshInstancePreparation3D::Source *> preparedInstances;
+  Statistics statistics;
+
+  [[nodiscard]] bool matches(const World &candidate,
+                              const BgfxCameraFrame3D &frame) const {
+    return world == &candidate &&
+           frame.pass == BgfxCameraPass3D::Shadow &&
+           renderMask == frame.camera.renderMask;
+  }
+};
+
+ShadowCasterCache3D::ShadowCasterCache3D()
+    : impl_(std::make_unique<Impl>()) {}
+ShadowCasterCache3D::~ShadowCasterCache3D() = default;
+
+void ShadowCasterCache3D::reset() {
+  impl_->world = nullptr;
+  impl_->renderMask.clear();
+  impl_->sourceIndices.clear();
+  impl_->preparedInstances.clear();
+  impl_->statistics = {};
+}
+
+const ShadowCasterCache3D::Statistics &
+ShadowCasterCache3D::statistics() const {
+  return impl_->statistics;
+}
+
+void prepareShadowCasters3D(
+    ShadowCasterCache3D &cache, const World &world,
+    const BgfxCameraFrame3D &frame,
+    MeshInstancePreparation3D &instancePreparation, JobSystem *jobs,
+    const MaterialLibrary *materials,
+    const ModelBoundsResolver3D &modelBounds) {
+  ProfileScope scope("Renderer3D.prepare_shadow_casters");
+  cache.reset();
+  auto &impl = *cache.impl_;
+  impl.world = &world;
+  impl.renderMask = frame.camera.renderMask;
+  auto &sources = instancePreparation.worldSources(world, jobs);
+  impl.sourceIndices.reserve(world.entities.size());
+  impl.preparedInstances.reserve(world.entities.size());
+  for (std::size_t index = 0; index < world.entities.size(); ++index) {
+    const Entity &entity = world.entities[index];
+    if (!entity.enabled) {
+      continue;
+    }
+    auto &source = sources[index];
+    const auto *mesh = source.mesh;
+    if (mesh == nullptr || !mesh->castsShadows) {
+      continue;
+    }
+    if (!frame.camera.renderMask.empty() && !mesh->renderLayer.empty() &&
+        frame.camera.renderMask != mesh->renderLayer) {
+      continue;
+    }
+    if (!source.transform) {
+      continue;
+    }
+    prepareSourceGeometry(entity, source, modelBounds, materials);
+    MeshInstancePreparation3D::Source *preparedSource = nullptr;
+    if (source.instances != nullptr) {
+      preparedSource = &instancePreparation.source(
+          world, entity, *source.transform, *source.instances);
+    }
+    impl.sourceIndices.push_back(index);
+    impl.preparedInstances.push_back(preparedSource);
+  }
+  impl.statistics.candidateSources = impl.sourceIndices.size();
+  impl.statistics.instancedSources =
+      static_cast<std::size_t>(std::ranges::count_if(
+          impl.preparedInstances,
+          [](const auto *source) { return source != nullptr; }));
+  RuntimeProfiler::setGauge("Renderer3D.shadow_candidate_sources",
+                            double(impl.statistics.candidateSources));
+  RuntimeProfiler::setGauge("Renderer3D.shadow_candidate_instanced_sources",
+                            double(impl.statistics.instancedSources));
+}
+
 SceneVisibility3D extractVisibleMeshes3D(
     const World &world, const BgfxCameraFrame3D &frame, JobSystem *jobs,
     TerrainDrawSelection3D *terrainSelection,
@@ -485,7 +603,8 @@ SceneVisibility3D extractVisibleMeshes3D(
     PreparedInstanceView3D *preparedInstances,
     const ModelSectionsResolver3D &modelSections,
     const CompiledInstanceSource3D &compiledInstances,
-    const FoliageCandidates3D &foliageCandidates) {
+    const FoliageCandidates3D &foliageCandidates,
+    ShadowCasterCache3D *shadowCache) {
   const ViewFrustum frustum(frame);
   const Vec3 instanceLodPosition = frame.lodPosition.value_or(
       lodCamera ? lodCamera->position : frame.position);
@@ -493,6 +612,7 @@ SceneVisibility3D extractVisibleMeshes3D(
   // Standalone extraction without that owner must remain independent.
   if (instancePreparation == nullptr) {
     preparedInstances = nullptr;
+    shadowCache = nullptr;
   }
   if (preparedInstances != nullptr) {
     preparedInstances->beginView(world, frame, instanceLodPosition);
@@ -501,6 +621,16 @@ SceneVisibility3D extractVisibleMeshes3D(
   auto &preparation =
       instancePreparation ? *instancePreparation : uncachedPreparation;
   auto &sources = preparation.worldSources(world, jobs);
+  const bool useShadowCache =
+      shadowCache != nullptr && shadowCache->impl_->matches(world, frame);
+  if (useShadowCache) {
+    ++shadowCache->impl_->statistics.extractedViews;
+  }
+  const std::vector<std::size_t> *cachedSourceIndices =
+      useShadowCache ? &shadowCache->impl_->sourceIndices : nullptr;
+  const std::size_t sourceCount =
+      cachedSourceIndices != nullptr ? cachedSourceIndices->size()
+                                      : world.entities.size();
   enum class Visibility : std::uint8_t {
     Ignored,
     MissingTransform,
@@ -510,9 +640,10 @@ SceneVisibility3D extractVisibleMeshes3D(
   };
   // Workers write independent bytes. Full draw records are constructed only
   // for accepted sources, rather than initialized for every entity per view.
-  std::vector<Visibility> visibility(world.entities.size(),
-                                     Visibility::Ignored);
-  const auto extract = [&](const std::size_t index) {
+  std::vector<Visibility> visibility(sourceCount, Visibility::Ignored);
+  const auto extract = [&](const std::size_t slot) {
+    const std::size_t index =
+        cachedSourceIndices != nullptr ? (*cachedSourceIndices)[slot] : slot;
     const Entity &entity = world.entities[index];
     if (!entity.enabled) {
       return;
@@ -534,63 +665,53 @@ SceneVisibility3D extractVisibleMeshes3D(
         frame.camera.renderMask != mesh->renderLayer) {
       return;
     }
-    visibility[index] = Visibility::MissingTransform;
+    visibility[slot] = Visibility::MissingTransform;
     if (!source.transform) {
       return;
     }
     const auto &transform = *source.transform;
     const auto *terrain = source.terrain;
-    const auto *chunk =
-        terrain && terrain->chunk ? terrain->chunk.get() : nullptr;
     const bool instanced = source.instances != nullptr;
-    if (!source.geometryPrepared) {
-      const auto localBounds =
-          instanced ? std::nullopt : localMeshBounds(entity, modelBounds);
-      const auto bounds =
-          worldBounds(*mesh, transform, entityMeshDents3D(entity), chunk,
-                      std::nullopt, localBounds);
-      source.bounds = {bounds.center,
-                       bounds.radius + windBoundsExpansion(entity, materials)};
-      source.bounded = localBounds.has_value() || chunk != nullptr;
-      source.geometryPrepared = true;
-    }
+    prepareSourceGeometry(entity, source, modelBounds, materials);
     if (!instanced && source.bounded) {
       if (!frustum.projectionVisible(
               {source.bounds.center, source.bounds.radius})) {
-        visibility[index] = Visibility::Culled;
+        visibility[slot] = Visibility::Culled;
         return;
       }
       if (!frustum.hull.intersectsSphere(source.bounds.center,
                                          source.bounds.radius)) {
-        visibility[index] = Visibility::HullCulled;
+        visibility[slot] = Visibility::HullCulled;
         return;
       }
     }
     if (instancePreparation && !instanced && !terrain && !source.modelMatrix) {
       source.modelMatrix = composeMeshTransform3D(transform, mesh->size);
     }
-    visibility[index] = Visibility::Visible;
+    visibility[slot] = Visibility::Visible;
   };
   {
     ProfileScope cullScope("Renderer3D.cull_sources");
     // Transform hierarchy lookup is cheap for ordinary scenes. Dispatch only
     // when extraction is large enough to amortize wake-up and synchronization.
     constexpr std::size_t ParallelExtractionThreshold = 1024;
-    if (jobs != nullptr &&
-        world.entities.size() >= ParallelExtractionThreshold) {
-      jobs->parallelFor(world.entities.size(), 64, extract);
+    if (jobs != nullptr && sourceCount >= ParallelExtractionThreshold) {
+      jobs->parallelFor(sourceCount, 64, extract);
     } else {
-      for (std::size_t index = 0; index < world.entities.size(); ++index) {
-        extract(index);
+      for (std::size_t slot = 0; slot < sourceCount; ++slot) {
+        extract(slot);
       }
     }
   }
 
   SceneVisibility3D result;
+  result.scannedSources = sourceCount;
+  result.shadowCandidateSources =
+      cachedSourceIndices != nullptr ? sourceCount : 0;
   const auto instanceCapacity = preparedInstances != nullptr
                                     ? preparedInstances->capacityHint()
                                     : std::size_t{0};
-  result.meshes.reserve(world.entities.size() + instanceCapacity);
+  result.meshes.reserve(sourceCount + instanceCapacity);
   std::unordered_map<std::string, float> ownerQuality;
   struct ChunkDrawSelection {
     std::size_t level = 0;
@@ -726,8 +847,8 @@ SceneVisibility3D extractVisibleMeshes3D(
 
   {
     ProfileScope gatherScope("Renderer3D.gather_instances");
-    for (std::size_t index = 0; index < visibility.size(); ++index) {
-      const auto decision = visibility[index];
+    for (std::size_t slot = 0; slot < visibility.size(); ++slot) {
+      const auto decision = visibility[slot];
       if (decision == Visibility::Ignored) {
         continue;
       }
@@ -741,7 +862,11 @@ SceneVisibility3D extractVisibleMeshes3D(
             decision == Visibility::HullCulled ? 1U : 0U;
         continue;
       }
+      const std::size_t index =
+          cachedSourceIndices != nullptr ? (*cachedSourceIndices)[slot] : slot;
       const auto &metadata = sources[index];
+      auto *preparedInstanceSource =
+          useShadowCache ? shadowCache->impl_->preparedInstances[slot] : nullptr;
       VisibleMesh3D draw{
           .entity = metadata.entity,
           .transform = *metadata.transform,
@@ -768,7 +893,8 @@ SceneVisibility3D extractVisibleMeshes3D(
           if (!shared->ready) {
             appendVisibleInstances(
                 world, draw, *metadata.instances, shared->visibility, materials,
-                modelBounds, frustum, instanceLodPosition, instancePreparation, foliageCandidates);
+                modelBounds, frustum, instanceLodPosition, instancePreparation,
+                foliageCandidates, preparedInstanceSource);
             shared->ready = true;
           }
           const auto &prepared = shared->visibility;
@@ -791,13 +917,15 @@ SceneVisibility3D extractVisibleMeshes3D(
           SceneVisibility3D sourceInstances;
           appendVisibleInstances(
               world, draw, *metadata.instances, sourceInstances, materials,
-              modelBounds, frustum, instanceLodPosition, instancePreparation, foliageCandidates);
+              modelBounds, frustum, instanceLodPosition, instancePreparation,
+              foliageCandidates, preparedInstanceSource);
           appendSourceDraws(sourceInstances.meshes, metadata, true);
           appendInstanceCounters(sourceInstances);
         } else {
           appendVisibleInstances(world, draw, *metadata.instances, result,
                                  materials, modelBounds, frustum,
-                                 instanceLodPosition, instancePreparation, foliageCandidates);
+                                 instanceLodPosition, instancePreparation,
+                                 foliageCandidates, preparedInstanceSource);
         }
         continue;
       }

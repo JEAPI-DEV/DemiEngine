@@ -17,8 +17,11 @@ struct FoliageVolumeStatistics3D {
   std::size_t uploadedTiles = 0;
   std::size_t tileUploadsThisPresentation = 0;
   std::size_t tileEvictionsThisPresentation = 0;
+  std::size_t selectionPreparationsThisPresentation = 0;
   std::size_t budgetMisses = 0;
 };
+
+class SceneFrustum3D;
 
 class FoliageVolumeRenderer3D {
 public:
@@ -41,7 +44,8 @@ public:
                             const BgfxCameraFrame3D &frame,
                             const BgfxCameraFrame3D &lodCamera,
                             std::vector<std::size_t> &ordinaryCopies,
-                            std::vector<FoliageVolumeDraw3D> &draws);
+                            std::vector<FoliageVolumeDraw3D> &draws,
+                            const SceneFrustum3D *frustum = nullptr);
   [[nodiscard]] bool
   submit(std::span<const FoliageVolumeDraw3D> draws, RenderCommands &commands,
          const BgfxCameraFrame3D &frame, SamplerHandle sampler,

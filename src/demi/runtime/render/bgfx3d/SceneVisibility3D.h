@@ -80,15 +80,67 @@ struct SceneVisibility3D {
   std::size_t sectionSourcesExamined = 0;
   std::size_t sectionCopiesExamined = 0;
   std::size_t sectionDrawsEmitted = 0;
+  // Sources visited by this extraction and, when a prepared shadow cache was
+  // used, how many candidate sources came from that shared preparation.
+  std::size_t scannedSources = 0;
+  std::size_t shadowCandidateSources = 0;
   std::vector<FoliageVolumeDraw3D> foliageVolumes;
 };
 
 using FoliageCandidates3D = std::function<bool(const Entity &, const WorldTransform3D &,
     std::vector<std::size_t> &, std::vector<FoliageVolumeDraw3D> &)>;
 
+// Presentation-local shadow caster preparation shared by every directional
+// shadow cascade of one camera. View-independent source filters, bounds and
+// instance copy preparation run once; each cascade still applies its own
+// frustum, receiver hull and shadow LOD floor.
+class ShadowCasterCache3D {
+public:
+  struct Statistics {
+    std::size_t candidateSources = 0;
+    std::size_t instancedSources = 0;
+    std::size_t extractedViews = 0;
+  };
+
+  ShadowCasterCache3D();
+  ~ShadowCasterCache3D();
+  ShadowCasterCache3D(const ShadowCasterCache3D &) = delete;
+  ShadowCasterCache3D &operator=(const ShadowCasterCache3D &) = delete;
+
+  void reset();
+  [[nodiscard]] const Statistics &statistics() const;
+
+private:
+  friend void prepareShadowCasters3D(
+      ShadowCasterCache3D &, const World &, const BgfxCameraFrame3D &,
+      MeshInstancePreparation3D &, JobSystem *, const MaterialLibrary *,
+      const ModelBoundsResolver3D &);
+  friend SceneVisibility3D extractVisibleMeshes3D(
+      const World &, const BgfxCameraFrame3D &, JobSystem *,
+      TerrainDrawSelection3D *, const BgfxCameraFrame3D *,
+      TerrainLodResidency *, TerrainCameraDemand3D *,
+      const TerrainPatchBatch3D *, const MaterialLibrary *,
+      const ModelBoundsResolver3D &, MeshInstancePreparation3D *,
+      PreparedInstanceView3D *, const ModelSectionsResolver3D &,
+      const CompiledInstanceSource3D &, const FoliageCandidates3D &,
+      ShadowCasterCache3D *);
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// Builds the shared shadow candidate set for one camera's cascades. The
+// renderer calls this once after resolving its cascade depth frames.
+void prepareShadowCasters3D(
+    ShadowCasterCache3D &cache, const World &world,
+    const BgfxCameraFrame3D &frame,
+    MeshInstancePreparation3D &instancePreparation, JobSystem *jobs,
+    const MaterialLibrary *materials,
+    const ModelBoundsResolver3D &modelBounds);
+
 // Extracts immutable draw inputs in World order. Bounds tests may run on the
 // engine worker pool, while resource uploads and GPU commands remain on the
-// render thread.
+// render thread. A prepared shadow cache avoids rescanning the world and
+// re-preparing view-independent instance metadata for each cascade.
 [[nodiscard]] SceneVisibility3D
 extractVisibleMeshes3D(const World &world, const BgfxCameraFrame3D &frame,
                        JobSystem *jobs = nullptr,
@@ -103,7 +155,8 @@ extractVisibleMeshes3D(const World &world, const BgfxCameraFrame3D &frame,
                        PreparedInstanceView3D *preparedInstances = nullptr,
                        const ModelSectionsResolver3D &modelSections = {},
                        const CompiledInstanceSource3D &compiledInstances = {},
-                       const FoliageCandidates3D &foliageCandidates = {});
+                       const FoliageCandidates3D &foliageCandidates = {},
+                       ShadowCasterCache3D *shadowCache = nullptr);
 
 [[nodiscard]] bool terrainChunkVisible3D(const PreparedTerrainChunkLod &chunk,
                                          const WorldTransform3D &transform,

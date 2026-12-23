@@ -178,6 +178,8 @@ private:
                                                     const SceneLighting3D &,
                                                     std::string &error);
   bool prepareTerrainMeshes(SceneVisibility3D &, std::string &error);
+  [[nodiscard]] std::optional<MeshBounds3D>
+  modelBounds(std::string_view model) const;
   struct MeshSubmissionStatistics {
     std::uint32_t draws = 0;
     std::uint32_t triangles = 0;
@@ -298,6 +300,7 @@ private:
   MeshInstancePreparation3D instancePreparation_;
   PreparedInstanceView3D cameraInstances_;
   std::array<PreparedInstanceView3D, 4> shadowInstances_;
+  ShadowCasterCache3D shadowCasters_;
   EntityComponentQuery entityQueries_;
   PrimitiveSurfacePreparation3D primitiveSurfaces_;
   UniformHandle viewPositionUniform_;

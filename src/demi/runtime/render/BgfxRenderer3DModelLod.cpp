@@ -7,6 +7,12 @@
 
 namespace demi::runtime::render {
 
+std::optional<MeshBounds3D>
+BgfxRenderer3D::modelBounds(std::string_view model) const {
+  const auto cached = modelMeshes_.find(std::string(model));
+  return cached == modelMeshes_.end() ? std::nullopt : cached->second->bounds;
+}
+
 BgfxRenderer3D::ModelLodSelection BgfxRenderer3D::selectModelLod(
     const MeshRendererComponent &mesh, const AnimationPlayer3DComponent *player,
     Vec3 position, Vec3 camera, bool preserveHigh,

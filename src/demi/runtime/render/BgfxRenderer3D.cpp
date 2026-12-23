@@ -265,6 +265,7 @@ void BgfxRenderer3D::shutdown() {
   skinImportUniform_ = {};
   deformedMeshes_.clear();
   terrainPatches_.clear();
+  shadowCasters_.reset();
   foliageVolumes_.clear();
   terrainGpuFields_.clear();
   terrainMaterials_.clear();
@@ -436,6 +437,12 @@ bool BgfxRenderer3D::renderFrame(const World &world,
   std::size_t shadowBatches = 0;
   std::size_t shadowTriangles = 0;
   const auto depthFrames = shadows_.depthFrames();
+  if (!depthFrames.empty()) {
+    prepareShadowCasters3D(
+        shadowCasters_, world, depthFrames.front(), instancePreparation_,
+        &extractionJobs_, &materials_,
+        [this](std::string_view model) { return modelBounds(model); });
+  }
   for (std::size_t cascade = 0; cascade < depthFrames.size(); ++cascade) {
     ProfileScope scope("Renderer3D.directional_shadow");
     shadows_.cast(cascade);
@@ -462,6 +469,15 @@ bool BgfxRenderer3D::renderFrame(const World &world,
   RuntimeProfiler::setGauge("Renderer3D.shadow_batches", shadowBatches);
   RuntimeProfiler::setGauge("Renderer3D.shadow_triangles", shadowTriangles);
   RuntimeProfiler::setGauge("Renderer3D.shadow_cascades", depthFrames.size());
+  RuntimeProfiler::setGauge(
+      "Renderer3D.shadow_candidate_sources",
+      double(shadowCasters_.statistics().candidateSources));
+  RuntimeProfiler::setGauge(
+      "Renderer3D.shadow_candidate_instanced_sources",
+      double(shadowCasters_.statistics().instancedSources));
+  RuntimeProfiler::setGauge(
+      "Renderer3D.shadow_candidate_views",
+      double(shadowCasters_.statistics().extractedViews));
   shadows_.receive();
   if (frame.updateContent && frame.camera.debugMode == "shaded" &&
       resources_.shaderBackend() != "noop") {
@@ -640,15 +656,12 @@ bool BgfxRenderer3D::renderView(const World &world,
   if (frame.updateContent) {
     ProfileScope scope("Renderer3D.extract_view");
     const auto extractionStarted = std::chrono::steady_clock::now();
+    SceneFrustum3D viewFrustum(frame);
     visibility = extractVisibleMeshes3D(
         world, frame, &extractionJobs_, &terrainSelection_, &lodCamera,
         &terrainLodResidency_, &terrainCameraDemand_, &terrainPatches_,
         &materials_,
-        [this](std::string_view model) -> std::optional<MeshBounds3D> {
-          const auto cached = modelMeshes_.find(std::string(model));
-          return cached == modelMeshes_.end() ? std::nullopt
-                                              : cached->second->bounds;
-        },
+        [this](std::string_view model) { return modelBounds(model); },
         &instancePreparation_, preparedInstances,
         [this, &frame, shadowPass](
             const VisibleMesh3D &draw,
@@ -676,10 +689,14 @@ bool BgfxRenderer3D::renderView(const World &world,
           return draw.preparedSource &&
                  opaqueInstanceSourceEligible(*draw.preparedSource);
         },
-        [this, &frame, &lodCamera](const Entity &entity, const WorldTransform3D &owner,
-            std::vector<std::size_t> &copies, std::vector<FoliageVolumeDraw3D> &draws) {
-          return foliageVolumes_.select(entity, owner, frame, lodCamera, copies, draws);
-        });
+        [this, &frame, &lodCamera, &viewFrustum](
+            const Entity &entity, const WorldTransform3D &owner,
+            std::vector<std::size_t> &copies,
+            std::vector<FoliageVolumeDraw3D> &draws) {
+          return foliageVolumes_.select(entity, owner, frame, lodCamera,
+                                         copies, draws, &viewFrustum);
+        },
+        shadowPass ? &shadowCasters_ : nullptr);
     lastExtractionMilliseconds_ =
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - extractionStarted)

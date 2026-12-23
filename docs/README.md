@@ -7,6 +7,10 @@ are registered in `tools/package-store/src/Docs.php`.
 
 This directory keeps material that has a different job:
 
+- [GPU foliage and GI migration plan](gpu-foliage-migration.md) records the staged
+  movement from the CPU-selected voxel-HLOD renderer to GPU-driven culling,
+  GPU voxel hierarchy traversal, world-space streamed forest tiles and voxel GI.
+
 - [Subsystem connection map](subsystem-map.html) is a self-contained interactive HTML map of every
   source-level engine subsystem, its direct include dependencies/dependents, coupling metrics, the
   runtime pipelines and the matched before/after performance measurements. Regenerate it with
