@@ -313,6 +313,7 @@ bool BgfxRenderer3D::beginAssetPreparation(
   std::erase_if(dynamicMeshes_, [](const auto &entry) {
     return !entry.second->animationModel.empty();
   });
+  gpuFarInstances_.clear();
   foliageVolumes_.clear();
   modelMeshes_.clear();
   deformedMeshes_.clear();

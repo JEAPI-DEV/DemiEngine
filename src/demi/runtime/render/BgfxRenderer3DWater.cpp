@@ -186,9 +186,11 @@ bool BgfxRenderer3D::renderWaterAndTransparent(
   meshStatistics.draws += waterStats.draws - previousWaterStats.draws;
   meshStatistics.triangles +=
       waterStats.triangles - previousWaterStats.triangles;
+  // The opaque MRT pass already submitted its collectors. This continuation
+  // must not replay them or overwrite their profiler gauges with an empty list.
   if (!submitVisibleMeshes(transparent, frame, false, 0, lightingUniforms,
                            defaultMeshProgram, defaultInstancedProgram,
-                           defaultSkinnedProgram, meshStatistics, error)) {
+                           defaultSkinnedProgram, meshStatistics, error, 1)) {
     return false;
   }
   return true;

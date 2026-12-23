@@ -279,6 +279,8 @@ set_tests_properties(demi-gpu-skinning3d-tests PROPERTIES ENVIRONMENT "DEMI_GPU_
 add_test(NAME demi-mesh-deformation3d-tests COMMAND demi-mesh-deformation3d-tests)
 add_test(NAME demi-mesh-geometry3d-tests COMMAND demi-mesh-geometry3d-tests)
 add_test(NAME demi-bgfx-renderer3d-tests COMMAND demi-bgfx-renderer3d-tests)
+add_test(NAME demi-gpu-instance-compaction-tests COMMAND demi-gpu-instance-compaction-tests)
+set_tests_properties(demi-gpu-instance-compaction-tests PROPERTIES TIMEOUT 120 ENVIRONMENT "DEMI_GPU_INSTANCE_CULL=1")
 add_test(NAME demi-foliage-voxel-gpu3d-tests COMMAND demi-foliage-voxel-gpu3d-tests)
 set_tests_properties(demi-foliage-voxel-gpu3d-tests PROPERTIES TIMEOUT 60)
 add_test(NAME demi-gpu-compute-gpu3d-tests COMMAND demi-gpu-compute-gpu3d-tests)

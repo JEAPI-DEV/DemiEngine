@@ -62,6 +62,16 @@ using ModelSectionsResolver3D =
 // Eligible instance sources resolve their LOD/material groups once during
 // compiled submission, rather than expanding sections for every visible copy.
 using CompiledInstanceSource3D = std::function<bool(const VisibleMesh3D &)>;
+// Fully settled far copies belong to a persistent GPU stream. Returning no
+// threshold keeps the existing CPU path, including pending replacements.
+using GpuFarOwnership3D = std::function<std::optional<float>(const Entity &)>;
+
+struct InstanceSourceGeometry3D {
+  std::optional<MeshBounds3D> bounds;
+  float windExpansion = 0;
+};
+[[nodiscard]] InstanceSourceGeometry3D instanceSourceGeometry3D(
+    const Entity &, const ModelBoundsResolver3D &, const MaterialLibrary *);
 
 class PreparedInstanceView3D;
 
@@ -85,6 +95,8 @@ struct SceneVisibility3D {
   std::size_t scannedSources = 0;
   std::size_t shadowCandidateSources = 0;
   std::vector<FoliageVolumeDraw3D> foliageVolumes;
+  std::vector<const Entity *> gpuFarSources;
+  std::optional<Vec3> gpuFarLodPosition;
 };
 
 using FoliageCandidates3D = std::function<bool(const Entity &, const WorldTransform3D &,
@@ -123,7 +135,7 @@ private:
       const ModelBoundsResolver3D &, MeshInstancePreparation3D *,
       PreparedInstanceView3D *, const ModelSectionsResolver3D &,
       const CompiledInstanceSource3D &, const FoliageCandidates3D &,
-      ShadowCasterCache3D *);
+      ShadowCasterCache3D *, const GpuFarOwnership3D &);
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
@@ -156,7 +168,8 @@ extractVisibleMeshes3D(const World &world, const BgfxCameraFrame3D &frame,
                        const ModelSectionsResolver3D &modelSections = {},
                        const CompiledInstanceSource3D &compiledInstances = {},
                        const FoliageCandidates3D &foliageCandidates = {},
-                       ShadowCasterCache3D *shadowCache = nullptr);
+                       ShadowCasterCache3D *shadowCache = nullptr,
+                       const GpuFarOwnership3D &gpuFarOwnership = {});
 
 [[nodiscard]] bool terrainChunkVisible3D(const PreparedTerrainChunkLod &chunk,
                                          const WorldTransform3D &transform,

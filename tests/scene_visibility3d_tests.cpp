@@ -70,6 +70,45 @@ void generatedFoliageUsesCopyBoundsInsteadOfCellOrigin() {
   assert(visible.foliageVolumes.empty());
 }
 
+void gpuFarOwnershipKeepsCpuNearCopiesAndCachedOwnership() {
+  World world;
+  auto batch = mesh("gpu-source", {}, {-.5F, -.5F, -.5F}, {.5F, .5F, .5F});
+  MeshInstances3DComponent instances;
+  for (unsigned index = 0; index < 256; ++index) {
+    instances.setTransform(std::to_string(index), {.position = {0, 0, float(index) + 1}});
+  }
+  batch.setComponent(std::move(instances));
+  world.entities.push_back(std::move(batch));
+  BgfxCameraFrame3D frame;
+  frame.viewportWidth = frame.viewportHeight = 100;
+  frame.camera.farClip = 400;
+  MeshInstancePreparation3D preparation;
+  PreparedInstanceView3D views;
+  const auto extract = [&](bool gpu) {
+    return extractVisibleMeshes3D(world, frame, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, {}, &preparation, &views, {}, {}, {}, nullptr,
+        [gpu](const Entity &) -> std::optional<float> {
+          return gpu ? std::make_optional(80.F) : std::nullopt;
+        });
+  };
+  const auto first = extract(true);
+  assert(first.gpuFarSources.size() == 1);
+  assert(first.gpuFarSources.front()->id == "gpu-source");
+  assert(first.gpuFarLodPosition && first.gpuFarLodPosition->z == 0);
+  assert(first.meshes.size() == 79);
+  for (const auto &draw : first.meshes) {
+    assert(draw.transform.position.z < 80);
+  }
+  const auto reused = extract(true);
+  assert(reused.instanceSourcesReused == 1);
+  assert(reused.gpuFarSources.size() == 1);
+  assert(reused.meshes.size() == first.meshes.size());
+  views.reset();
+  const auto cpu = extract(false);
+  assert(cpu.gpuFarSources.empty());
+  assert(cpu.meshes.size() == 256);
+}
+
 void retainedSourcesObserveComponentReplacement() {
   BgfxCameraFrame3D frame;
   World changing;
@@ -1046,6 +1085,7 @@ void shadowCascadesReusePreparedCandidates()
 }
 
 int main() {
+  gpuFarOwnershipKeepsCpuNearCopiesAndCachedOwnership();
   generatedFoliageUsesCopyBoundsInsteadOfCellOrigin();
   shadowCascadesReusePreparedCandidates();
   compiledInstancesRetainCopiesWithoutExpandingSections();

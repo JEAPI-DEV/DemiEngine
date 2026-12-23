@@ -616,6 +616,9 @@ add_library(demi-render3d-bgfx STATIC
   src/demi/runtime/render/BgfxRenderer3D.cpp
   src/demi/runtime/render/BgfxRenderer3DMeshes.cpp
   src/demi/runtime/render/BgfxRenderer3DOpaqueInstances.cpp
+  src/demi/runtime/render/BgfxRenderer3DGpuInstances.cpp
+  src/demi/runtime/render/bgfx3d/GpuInstanceCompaction3D.cpp
+  src/demi/runtime/render/bgfx3d/GpuFarInstanceSources3D.cpp
   src/demi/runtime/render/BgfxRenderer3DAnalyticDepth.cpp
   src/demi/runtime/render/BgfxRenderer3DTerrain.cpp
   src/demi/runtime/render/BgfxRenderer3DPreparation.cpp

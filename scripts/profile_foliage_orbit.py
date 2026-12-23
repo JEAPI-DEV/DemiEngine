@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import json
 import os
 from pathlib import Path
@@ -60,6 +61,11 @@ def summarize(frame_rows: collections.defaultdict[int, dict[str, float]]) -> dic
             "Renderer3D.submit_meshes", "Physics3D.step",
             "Terrain.region.update", "Terrain.region.publish",
             "Renderer3D.foliage.prepare", "Graphics.gpu",
+            "Renderer3D.gpu_far.prepare", "Renderer3D.gpu_far.submit",
+            "Renderer3D.gpu_far.ready_sources", "Renderer3D.gpu_far.source_records",
+            "Renderer3D.gpu_far.uploaded_records", "Renderer3D.gpu_far.gpu_bytes",
+            "Renderer3D.gpu_far.dispatches", "Renderer3D.gpu_far.candidate_instances",
+            "Renderer3D.gpu_far.sources_submitted",
         ):
             values = sorted(v[scope] for _, v in entries if scope in v)
             if values:
@@ -98,6 +104,11 @@ def summarize(frame_rows: collections.defaultdict[int, dict[str, float]]) -> dic
         "moving_before_forest": metrics(before_forest) if before_forest else None,
         "moving_with_forest": metrics(forest) if forest else None,
         "fps_timeline": timeline,
+        "gpu_instance_maxima": {
+            name: maximum("Renderer3D.gpu_far." + name)
+            for name in ("ready_sources", "source_records", "uploaded_records",
+                         "gpu_bytes", "dispatches", "candidate_instances", "sources_submitted")
+        },
         "foliage_maxima": {
             "ready_sources": maximum("Renderer3D.foliage.ready_sources"),
             "total_tiles": maximum("Renderer3D.foliage.total_tiles"),
@@ -192,8 +203,14 @@ def main() -> int:
                     raise TimeoutError("Moving foliage capture exceeded 900 seconds")
                 if args.screenshot and not screenshot_saved and csv_path.exists():
                     try:
-                        with csv_path.open() as source:
-                            rows = list(csv.DictReader(source))
+                        with csv_path.open("rb") as source:
+                            offset = max(0, csv_path.stat().st_size - 128 * 1024)
+                            source.seek(offset)
+                            lines = source.read().decode(errors="replace").splitlines()
+                        if offset:
+                            lines = lines[1:]
+                        rows = csv.DictReader(lines, fieldnames=(
+                            "frame", "scope", "total_ms", "calls", "gauge"))
                         for row in rows:
                             if (row.get("scope") == "Renderer3D.foliage.ready_sources"
                                     and row.get("gauge")
@@ -211,10 +228,10 @@ def main() -> int:
                                 subprocess.run(
                                     ["import", "-window", windows[0],
                                      str(screenshot_path)],
-                                    env=environment, check=False)
+                                    env=environment, check=True)
                                 screenshot_saved = screenshot_path.exists()
-                    except Exception:
-                        pass
+                    except (OSError, ValueError, csv.Error, subprocess.SubprocessError) as capture_error:
+                        print("Runtime screenshot pending:", capture_error, flush=True)
                 time.sleep(0.5)
             if process.returncode:
                 raise RuntimeError("Runtime exited unsuccessfully; inspect " +
@@ -222,7 +239,6 @@ def main() -> int:
 
         frames: collections.defaultdict[int, dict[str, float]] = collections.defaultdict(dict)
         with output.with_suffix(".csv").open() as source:
-            import csv
             for row in csv.DictReader(source):
                 value = row.get("gauge") or row.get("total_ms") or "0"
                 frames[int(row["frame"])][row["scope"]] = float(value)

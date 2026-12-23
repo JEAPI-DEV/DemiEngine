@@ -120,6 +120,13 @@ bool BgfxRenderer3D::submitVisibleMeshes(
     return false;
   }
 
+  if (selectedSurfacePass != 1 &&
+      !submitGpuFarInstances(visibility, frame, lightingUniforms, defaultInstancedProgram,
+                             pbrInstanceProgram, passPrograms.depthOnly,
+                             passPrograms.overdraw, statistics, error)) {
+    return false;
+  }
+
   const bool hasTransparentMeshes = firstTransparent < visibility.meshes.size();
   auto &bufferedDraws = statistics.draws;
   auto &bufferedTriangles = statistics.triangles;

@@ -236,9 +236,9 @@ int main() {
 
   const std::array<float, 4> cullParams{
       2.0F, // source count
-      6.0F, // index count
-      0.0F, // first index
-      0.0F, // vertex offset
+      0.0F, // minimum squared root distance
+      0.0F, // maximum squared root distance
+      0.0F, // distance filter disabled
   };
   const std::array<SourceRecord, 2> initialSource{
       nearRecord(-1.0F), farRecord(2.0F)};
@@ -377,6 +377,14 @@ int main() {
         .buffers = bindings,
     };
     assert(commands->dispatch(cull, error));
+    const std::array<float, 4> geometry{6, 0, 0, 0};
+    const std::array<DrawUniformValue, 1> geometryUniforms{{
+        {.handle = drawParamsUniform, .values = geometry}}};
+    const std::array<ComputeBufferBinding, 2> finalizeBindings{{
+        {.stage = 0, .buffer = counter, .access = ComputeAccess::Read},
+        {.stage = 1, .buffer = indirectCommands, .access = ComputeAccess::Write}}};
+    assert(commands->dispatch({.viewId = 0, .program = indirectProgram,
+        .uniforms = geometryUniforms, .buffers = finalizeBindings}, error));
   };
 
   // Phase 1: the near record has a negative radius so bounds tests are

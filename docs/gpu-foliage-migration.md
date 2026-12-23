@@ -344,27 +344,22 @@ Verification:
   baseline; Stage 1.5 remains open.
 - `git diff --check` clean.
 
-### Stage 1.5 — Water capture and foliage fast-path investigation (NOT STARTED)
+### Stage 1.5 — Water capture and foliage fast-path investigation (RESOLVED)
 
-Current observation:
-- With a regional `TerrainGeneratedWaterSurface` present, the water MRT path
-  is active (`Renderer3D.water_capture_path = 0`), `Renderer3D.foliage.ready_sources`
-  reaches 98, but `Renderer3D.foliage.voxel_tiles` and
-  `Renderer3D.opaque_plan_copies` are both 0, whereas the same scene without
-  water selects ~30k foliage tiles and ~90k opaque-plan copies.
+The apparent fallback was a pass-selection/profiler bug. The real opaque MRT
+pass selected and submitted its foliage and compiled instance plan. Then
+`renderWaterAndTransparent` called `submitVisibleMeshes` with its default
+both-pass selection on a transparent-only list. The empty opaque pass called
+foliage submission and rewrote `foliage.voxel_tiles`, `opaque_plan_copies` and
+other opaque gauges to zero. This also obscured the new GPU-instance counters.
 
-Task:
-- Determine whether this is caused by
-  `BgfxRenderer3D::prepareWaterCapture` changing the main view state,
-  `selectedSurfacePass` / `outputAnalyticDepth`, or the water entities'
-  participation in visibility/ownership.
-- Restore the foliage and opaque-plan fast paths with water active; add a
-  regression asserting non-zero voxel tiles and opaque-plan copies in a
-  water-present regional capture.
-
-Acceptance:
-- Water-enabled scene still shows the stream; foliage voxel/aggregate path is
-  active; tests and capture.
+The continuation now explicitly selects surface pass 1 (transparent). It keeps
+the existing water/transparent draw order and does not rerun or reset opaque
+submission. A real Vulkan renderer regression with water and two opaque copies
+fails on the original call (`opaque_plan_copies == 0`) and passes on the fixed
+call (`opaque_plan_copies == 2`, water capture active). The earlier water capture
+numbers remain historical measurements, but their zero gauges are not evidence
+that the foliage or opaque-plan rendering was disabled.
 
 ### Stage 2 — GPU buffer and compute capability in the render backend (IMPLEMENTED)
 
@@ -416,8 +411,8 @@ Implementation:
 - Compute shaders `cs_demi_instance_clear.sc`, `cs_demi_instance_cull.sc` and
   `cs_demi_instance_indirect.sc` compile to GLSL 430, ESSL 310 and SPIR-V via
   `cmake/DemiRendering.cmake`. Binding contract: clear counter WO stage 0;
-  cull source RO 0, indirect WO 1, visible WO 2, counter RW 3; indirect count
-  RO 0, indirect WO 1. Source records are 80 bytes (mat4 + bounds xyz/radius);
+  parallel cull source RO 0, visible WO 2, counter RW 3; finalize count
+  RO 0, indirect WO 1. Clear, cull and finalization are separate ordered dispatches. Source records are 80 bytes (mat4 + bounds xyz/radius);
   visible records are 64 bytes (mat4); negative bounds radius skips plane tests.
 - `tests/gpu_compute_gpu3d_tests.cpp` (Vulkan offscreen 64x64) dispatches the
   clear/cull/indirect compute programs, draws the compute-written instance
@@ -434,7 +429,7 @@ Verification:
   "demi-(bgfx-gpu-resources|render-commands|gpu-compute-gpu3d|bgfx-renderer3d|foliage-voxel3d|foliage-voxel-gpu3d)-tests$"
   --output-on-failure` — 6/6 passed.
 
-### Stage 3 — GPU-driven instance culling and compaction (NOT STARTED)
+### Stage 3 — GPU-driven instance culling and compaction (PARTIALLY IMPLEMENTED)
 
 Files/owners:
 - `src/demi/runtime/render/bgfx3d/MeshInstanceBatch3D.*` (persistent group
@@ -462,6 +457,59 @@ Acceptance:
   random cameras and the moving probe.
 - `Renderer3D.extract_instance_copies` / `opaque_plan_compile` / `lod_low`
   CPU scopes drop substantially; RTX 1440p moving capture improves vs 19.11 FPS.
+
+Implemented first subset:
+- `GpuInstanceCompaction3D` owns the bounded source/output streams and the
+  clear → parallel compact → indirect-finalize sequence. Each 64-thread
+  workgroup processes its own records, compacts locally and reserves one
+  global output range. It never loops over the entire population.
+- `GpuFarInstanceSources3D` keeps one immutable 80-byte source record and one
+  64-byte output-capacity record per placement, plus 48 bytes of counters/
+  commands per source. Stable IDs, registry/content revision, owner transform,
+  mesh size, bounds and wind invalidate reuse. Preparation uses worker-owned
+  COW snapshots; edits/pending data/unsupported sources keep CPU rendering.
+  The current instance-buffer admission budget is 512 MiB, distinct from
+  foliage volume residency. Upload failure retains source rendering.
+- `BgfxRenderer3DGpuInstances.cpp` prepares eligible static opaque sources and
+  submits their single-surface low model through the established material,
+  PBR, wind and analytic-depth bindings. The initial policy admits batches
+  with at least 256 copies and an authored low model.
+- `SceneVisibility3D` keeps near, medium and transition-band copies on the CPU,
+  rejects wholly far BVH nodes from CPU copy expansion, and hands the fully
+  distant cohort to GPU distance/frustum compaction. The split begins after
+  the existing 15% low-LOD transition band, preserving its dither behavior.
+  Shadow views, canopy hierarchy ownership, multi-surface low models,
+  animation/deformation and custom/transparent materials retain their
+  established paths. Noop and missing compute/indirect support fall back.
+- `DEMI_GPU_INSTANCE_CULL=0` disables this optimization for matched controls;
+  capable backends enable the scoped path by default.
+- GPU visibility is not synchronously read back. `gpu_far.candidate_instances`
+  and `source_records` are capacities, not visible populations. When
+  `gpu_far.triangle_count_gpu_owned` is 1, the existing CPU triangle/visible-copy
+  counters omit this GPU-owned cohort; do not compare them as total geometry.
+
+Validation:
+- Real Vulkan readback compares all output pixels with CPU-frustum/distance
+  reference rendering across 4,093 source records, twelve fixed-seed camera
+  variations, perspective/orthographic projection, translated scenes, an
+  independent LOD origin, an empty result and a 129-record partial-workgroup
+  tail. Source edit/reuse/eviction and the water counter regression also pass.
+- The kernel benchmark compiles the historical `4fd44ac4` shader into a
+  temporary binary and compares it with the three-pass replacement. On the
+  RTX 3070 Ti Laptop, 1,048,576 all-visible records take 19.0908 ms median /
+  19.2144 ms p95 on the historical kernel versus 0.5286 / 0.5376 ms on the new
+  path. Half-visible: 17.5764 versus 0.3317 ms median. These are isolated GPU
+  timestamps, not whole-scene FPS.
+- Early same-binary 30-second 2560×1440 orbit control: CPU path 21.35 FPS
+  median / 46.84 ms interval / 57.87 ms p95, scoped GPU path 24.99 FPS /
+  40.01 ms / 51.65 ms p95. Extraction 14.93 → 11.43 ms, mesh submission
+  12.05 → 9.36 ms; GPU time 23.17 → 24.92 ms. This is a CPU/GPU tradeoff,
+  not a locked-60 result. Final post-counter-fix captures are recorded below.
+
+Still required for full Stage 3: GPU LOD/crossfade classification and shared
+multi-surface command ranges; shadow-caster GPU submission; integration with
+GPU-owned voxel-tree decisions. The scoped improvement does not complete
+Stages 3/4 or the reference renderer.
 
 ### Stage 4 — GPU-side voxel hierarchy traversal (NOT STARTED)
 
@@ -663,3 +711,94 @@ Acceptance:
   `GpuInstancedDraw`, `GpuMesh3D::drawGpuInstanced`, three compute shaders).
   Vulkan offscreen compute-to-draw readback test added; 6/6 targeted tests
   pass.
+
+- 2026-12-23 — Reproduced the Stage-3 kernel scaling issue and replaced its
+  single-workgroup scan with parallel compaction. Added persistent GPU ownership
+  for the fully distant single-surface static cohort, CPU/GPU pixel parity and
+  lifetime tests, and an isolated historical-kernel benchmark. Diagnosed and
+  fixed Stage 1.5's transparent-continuation counter overwrite. Stage 3 remains
+  explicitly partial; near transitions, shadows and canopy traversal are not
+  being represented as GPU-migrated.
+
+### Stage 3 scoped qualification — 2026-12-23
+
+RTX 3070 Ti Laptop, 8,192 MiB, NVIDIA 615.78.08, explicit NVIDIA Vulkan ICD,
+Release native runtime, VSync/requested 60 FPS, 2560×1440, identical private-copy
+30-second orbit and scene. Final controls use the same binary and differ only
+in `DEMI_GPU_INSTANCE_CULL=0/1`. No build or second engine ran during timing.
+
+| Metric | CPU control | GPU far cohort |
+| --- | ---: | ---: |
+| Median FPS | 21.65 | 24.86 |
+| p5 FPS | 17.45 | 19.44 |
+| Median frame interval | 46.19 ms | 40.23 ms |
+| p95 frame interval | 57.32 ms | 51.43 ms |
+| CPU render preparation | 38.73 ms | 32.81 ms |
+| View extraction | 14.85 ms | 11.46 ms |
+| Mesh submission | 12.02 ms | 9.35 ms |
+| GPU frame | 23.27 ms | 24.83 ms |
+
+This pair improves median FPS by 14.8% and p95 interval by 10.3%. GPU work
+increases; the benefit comes from less CPU extraction/submission. This is a
+small set of controlled captures, not a 60 FPS guarantee or full Stage 3 closure.
+The earlier same-binary pair gave 21.35 → 24.99 FPS, consistent in direction.
+The enabled run peaks at 55 ready GPU sources, 806,691 source records and
+116,166,144 bytes of instance buffers. Steady frames upload zero source records;
+a typical main view issues 162 dispatches for 54 sources, not a cumulative
+counter described as per-frame work. Foliage selection remains active with water:
+30,075 peak VoxelTile selections versus 30,044 in the control.
+
+Evidence:
+- `/tmp/demi-stage3-final-off.{csv,json,log,txt}`
+- `/tmp/demi-stage3-final-on.{csv,json,log,txt}`
+- `/tmp/demi-stage3-compaction-scaling.csv`
+- `/tmp/demi-stage3-visual-off.png`, `/tmp/demi-stage3-visual-on.png`
+
+Separate 10-second visual runs confirm ground cover, canopy, sky and water are
+rendered with either path. They are not frame-aligned pixel comparisons or
+performance controls. Existing thin vertical sky artifacts appear in both;
+this work does not claim overall reference visual parity. GPU readback fixtures
+provide the exact CPU/GPU pixel comparisons. The orbit tool's screenshot loop
+also had a Python local-import error hidden by a broad exception handler. CSV
+import is now module-scoped, capture reads only the trace tail, and capture
+errors are reported instead of silently discarded. Timing controls above
+precede that screenshot-tool correction; their unused screenshot option did
+not perform image capture.
+
+Verification:
+- Nine focused Debug tests pass: GPU instance compaction, compute-to-draw,
+  renderer3d, scene visibility, opaque instance plan, GPU resources, render
+  commands, foliage voxel CPU and foliage voxel Vulkan readback.
+- Both new/affected compute readback tests pass in Release, including twelve
+  fixed-seed camera variations and the native water counter regression.
+- Release editor/runtime rebuild; Alpine validates 208 files with no diagnostics.
+- Three of four broader smoke targets pass. `demi-dungeon-example-smoke` fails
+  its pre-existing regex expecting `enemies=7`; the unchanged project prints
+  `enemies=10`. The unmodified Dec-17 Debug runtime reproduces that output, so
+  this is not introduced by GPU culling. Its unrelated expectation is left
+  untouched. This is explicitly not a full green repository gate.
+- `git diff --check` is clean.
+
+Reproduce the scene control (omit `--screenshot` for timings):
+
+```sh
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json DISPLAY=:0 \
+  DEMI_GPU_INSTANCE_CULL=0 python3 scripts/profile_foliage_orbit.py \
+  --width 2560 --height 1440 --seconds 30 --output /tmp/stage3-control
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json DISPLAY=:0 \
+  DEMI_GPU_INSTANCE_CULL=1 python3 scripts/profile_foliage_orbit.py \
+  --width 2560 --height 1440 --seconds 30 --output /tmp/stage3-gpu
+```
+
+Reproduce the isolated historical-kernel comparison without retaining a second
+production implementation:
+
+```sh
+git show 4fd44ac4:src/demi/runtime/render/bgfx3d/shaders/cs_demi_instance_cull.sc > /tmp/serial-cull.sc
+./build/linux-debug/_deps/bgfx-build/cmake/bgfx/shaderc \
+  -f /tmp/serial-cull.sc -o /tmp/serial-cull.bin --type compute \
+  --platform linux -p spirv -i build/linux-debug/_deps/bgfx-src/bgfx/src
+cmake --build --preset linux-release --target demi-gpu-instance-compaction-benchmark
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json \
+  ./build/linux-release/demi-gpu-instance-compaction-benchmark /tmp/serial-cull.bin
+```

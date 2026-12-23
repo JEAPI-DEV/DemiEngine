@@ -2,6 +2,13 @@
 
 ## Current architectural work
 
+The [GPU foliage migration](docs/gpu-foliage-migration.md) now has a tested
+parallel-compaction path for fully distant single-surface static instance
+batches. Near/transition, shadow and canopy ownership remain explicit migration
+work. The water continuation's apparent zero fast-path counts were an opaque
+counter overwrite; the transparent pass now preserves those measurements.
+
+
 The experimental neural foundation is qualified on Linux/NVIDIA: ONNX Runtime owns
 tensor execution; model assets use existing import/load/cook paths, Lua owns
 NPC scheduling, and an optional Gymnasium bridge advances real native episodes.

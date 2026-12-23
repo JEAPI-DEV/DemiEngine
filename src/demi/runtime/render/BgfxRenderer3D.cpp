@@ -62,6 +62,7 @@ BgfxRenderer3D::BgfxRenderer3D(GpuResources &resources,
                  return materialTexture(id, semantic);
                }),
       gpuSkinningRequested_(enableGpuSkinning), deformedMeshes_(resources),
+      gpuFarInstances_(resources, extractionJobs_),
       foliageVolumes_(resources, extractionJobs_),
       terrainMeshes_(resources), terrainLodResidency_(extractionJobs_),
       terrainGpuFields_(resources, extractionJobs_),
@@ -266,6 +267,7 @@ void BgfxRenderer3D::shutdown() {
   deformedMeshes_.clear();
   terrainPatches_.clear();
   shadowCasters_.reset();
+  gpuFarInstances_.clear();
   foliageVolumes_.clear();
   terrainGpuFields_.clear();
   terrainMaterials_.clear();
@@ -401,6 +403,9 @@ bool BgfxRenderer3D::renderFrame(const World &world,
   if (frame.updateContent) {
     meshRetention_.collect(
         instancePreparation_.worldSources(world, &extractionJobs_));
+    if (!prepareGpuFarInstances(world, error)) {
+      return false;
+    }
     if (!foliageVolumes_.beginPresentation(world,
         instancePreparation_.worldSources(world, &extractionJobs_),
         [this](std::string_view model) {
@@ -696,7 +701,13 @@ bool BgfxRenderer3D::renderView(const World &world,
           return foliageVolumes_.select(entity, owner, frame, lodCamera,
                                          copies, draws, &viewFrustum);
         },
-        shadowPass ? &shadowCasters_ : nullptr);
+        shadowPass ? &shadowCasters_ : nullptr,
+        [this, &frame](const Entity &entity) -> std::optional<float> {
+          if (frame.pass == BgfxCameraPass3D::Shadow || frame.shadowCasterHull.count != 0) {
+            return std::nullopt;
+          }
+          return gpuFarInstances_.farBegin(entity.id);
+        });
     lastExtractionMilliseconds_ =
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - extractionStarted)

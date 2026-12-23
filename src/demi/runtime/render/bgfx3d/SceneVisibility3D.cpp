@@ -273,7 +273,8 @@ void appendVisibleInstances(
     const ViewFrustum &frustum, Vec3 lodPosition,
     MeshInstancePreparation3D *presentationPreparation,
     const FoliageCandidates3D &foliageCandidates,
-    MeshInstancePreparation3D::Source *preparedSource = nullptr) {
+    MeshInstancePreparation3D::Source *preparedSource = nullptr,
+    const GpuFarOwnership3D &gpuFarOwnership = {}) {
   ProfileScope instanceScope("Renderer3D.extract_instance_copies");
   const auto &mesh = *source.entity->component<MeshRendererComponent>();
   MeshInstancePreparation3D uncached;
@@ -329,6 +330,14 @@ void appendVisibleInstances(
     }
     prepared.geometryPrepared = true;
   }
+  const auto farBegin = gpuFarOwnership
+                            ? gpuFarOwnership(*source.entity)
+                            : std::nullopt;
+  const float farBeginSquared = farBegin ? *farBegin * *farBegin : 0.F;
+  if (farBegin) {
+    result.gpuFarSources.push_back(source.entity);
+    result.gpuFarLodPosition = lodPosition;
+  }
   const float cullDistanceSquared = mesh.cullDistance * mesh.cullDistance;
   const bool unrotatedOwner = source.transform.rotation.x == 0 &&
                               source.transform.rotation.y == 0 &&
@@ -353,6 +362,9 @@ void appendVisibleInstances(
                                       lodPosition.y - node.maximum.y}),
                             std::max({node.minimum.z - lodPosition.z, 0.F,
                                       lodPosition.z - node.maximum.z})};
+        if (farBegin && math::dot(distance, distance) >= farBeginSquared) {
+          return false;
+        }
         if (mesh.cullDistance > 0 &&
             math::dot(distance, distance) >= cullDistanceSquared) {
           return false;
@@ -394,6 +406,9 @@ void appendVisibleInstances(
     const Vec3 distance{copy.position.x - lodPosition.x,
                         copy.position.y - lodPosition.y,
                         copy.position.z - lodPosition.z};
+    if (farBegin && math::dot(distance, distance) >= farBeginSquared) {
+      continue;
+    }
     if (mesh.cullDistance > 0 &&
         math::dot(distance, distance) >= cullDistanceSquared) {
       ++result.culled;
@@ -604,7 +619,8 @@ SceneVisibility3D extractVisibleMeshes3D(
     const ModelSectionsResolver3D &modelSections,
     const CompiledInstanceSource3D &compiledInstances,
     const FoliageCandidates3D &foliageCandidates,
-    ShadowCasterCache3D *shadowCache) {
+    ShadowCasterCache3D *shadowCache,
+    const GpuFarOwnership3D &gpuFarOwnership) {
   const ViewFrustum frustum(frame);
   const Vec3 instanceLodPosition = frame.lodPosition.value_or(
       lodCamera ? lodCamera->position : frame.position);
@@ -832,6 +848,12 @@ SceneVisibility3D extractVisibleMeshes3D(
         result.sectionDrawsEmitted += result.meshes.size() - firstDraw;
       };
   const auto appendInstanceCounters = [&](const SceneVisibility3D &prepared) {
+    if (prepared.gpuFarLodPosition) {
+      result.gpuFarLodPosition = prepared.gpuFarLodPosition;
+    }
+    result.gpuFarSources.insert(result.gpuFarSources.end(),
+                                prepared.gpuFarSources.begin(),
+                                prepared.gpuFarSources.end());
     result.foliageVolumes.insert(result.foliageVolumes.end(),
         prepared.foliageVolumes.begin(), prepared.foliageVolumes.end());
     result.considered += prepared.considered;
@@ -894,7 +916,8 @@ SceneVisibility3D extractVisibleMeshes3D(
             appendVisibleInstances(
                 world, draw, *metadata.instances, shared->visibility, materials,
                 modelBounds, frustum, instanceLodPosition, instancePreparation,
-                foliageCandidates, preparedInstanceSource);
+                foliageCandidates, preparedInstanceSource,
+                gpuFarOwnership);
             shared->ready = true;
           }
           const auto &prepared = shared->visibility;
@@ -918,14 +941,16 @@ SceneVisibility3D extractVisibleMeshes3D(
           appendVisibleInstances(
               world, draw, *metadata.instances, sourceInstances, materials,
               modelBounds, frustum, instanceLodPosition, instancePreparation,
-              foliageCandidates, preparedInstanceSource);
+              foliageCandidates, preparedInstanceSource,
+                gpuFarOwnership);
           appendSourceDraws(sourceInstances.meshes, metadata, true);
           appendInstanceCounters(sourceInstances);
         } else {
           appendVisibleInstances(world, draw, *metadata.instances, result,
                                  materials, modelBounds, frustum,
                                  instanceLodPosition, instancePreparation,
-                                 foliageCandidates, preparedInstanceSource);
+                                 foliageCandidates, preparedInstanceSource,
+                gpuFarOwnership);
         }
         continue;
       }
@@ -976,6 +1001,11 @@ struct SceneFrustum3D::Impl {
   explicit Impl(const BgfxCameraFrame3D &frame) : frustum(frame) {}
   ViewFrustum frustum;
 };
+
+InstanceSourceGeometry3D instanceSourceGeometry3D(const Entity &entity,
+    const ModelBoundsResolver3D &models, const MaterialLibrary *materials) {
+  return {localMeshBounds(entity, models), windBoundsExpansion(entity, materials)};
+}
 
 SceneFrustum3D::SceneFrustum3D(const BgfxCameraFrame3D &frame)
     : impl_(std::make_unique<Impl>(frame)) {}

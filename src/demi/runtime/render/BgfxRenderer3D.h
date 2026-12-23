@@ -12,6 +12,7 @@
 #include "demi/runtime/render/RenderStatistics.h"
 #include "demi/runtime/render/backend/TextureLibrary2D.h"
 #include "demi/runtime/render/bgfx3d/BgfxCameraFrame3D.h"
+#include "demi/runtime/render/bgfx3d/GpuFarInstanceSources3D.h"
 #include "demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.h"
 #include "demi/runtime/render/bgfx3d/FoliageVolumeRenderer3D.h"
 #include "demi/runtime/render/bgfx3d/DeformedMeshCache3D.h"
@@ -196,6 +197,11 @@ private:
                                  MeshSubmissionStatistics &,
                                  std::string &error);
   const GpuMesh3D *primitiveMesh(const std::string &shape, std::string &error);
+  bool prepareGpuFarInstances(const World &, std::string &error);
+  bool submitGpuFarInstances(const SceneVisibility3D &, const BgfxCameraFrame3D &,
+      std::span<const DrawUniformValue>, ProgramHandle defaultProgram,
+      ProgramHandle pbrProgram, bool depthOnly, bool overdraw,
+      MeshSubmissionStatistics &, std::string &error);
   bool submitVisibleMeshes(const SceneVisibility3D &, const BgfxCameraFrame3D &,
                            bool shadowPass, std::size_t firstTransparent,
                            std::span<const DrawUniformValue> ,
@@ -317,6 +323,7 @@ private:
   DeformedMeshCache3D deformedMeshes_;
   MeshResourceRetention3D meshRetention_;
   JobSystem extractionJobs_;
+  GpuFarInstanceSources3D gpuFarInstances_;
   FoliageVolumeRenderer3D foliageVolumes_;
   TerrainDrawSelection3D terrainSelection_;
   TerrainGpuMeshCache3D terrainMeshes_;

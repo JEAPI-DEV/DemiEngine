@@ -1,76 +1,92 @@
 #include "bgfx_compute.sh"
 
-// Source records are 80 bytes: mat4 model + vec4 bounds(xyz center, w radius).
-// Visible records are 64 bytes: mat4 model.
+// Immutable source: four matrix columns and a world-space bounding sphere.
 BUFFER_RO(sourceRecords, vec4, 0);
-BUFFER_WO(indirectDraws, uvec4, 1);
 BUFFER_WO(visibleRecords, vec4, 2);
 BUFFER_RW(instanceCounter, uint, 3);
 
-// x: source count, y: index count, z: first index, w: vertex offset.
+// Source count, minimum squared root distance, maximum squared root distance,
+// distance filter enabled. A zero maximum distance disables that limit.
 uniform vec4 u_cullParams;
-// Six frustum planes in world space: xyz normal, w distance.
-// A negative bounds radius skips all plane tests.
 uniform vec4 u_cullPlanes[6];
+// W selects the exact renderer projection test instead of generic planes.
+uniform vec4 u_cullCamera;
+uniform vec4 u_cullLodPosition;
+// Forward/near, right/half-width, up/half-height,
+// far/perspective/horizontal-radius-scale/vertical-radius-scale.
+uniform vec4 u_cullView[4];
 
 SHARED uint s_visibleCount;
+SHARED uint s_outputBase;
 
 NUM_THREADS(64, 1, 1)
 void main()
 {
-	int thread = int(gl_LocalInvocationIndex);
-	if (thread == 0)
-	{
-		s_visibleCount = 0u;
-	}
-	barrier();
+    uint thread = gl_LocalInvocationIndex;
+    if (thread == 0u)
+    {
+        s_visibleCount = 0u;
+    }
+    barrier();
 
-	int sourceCount = int(u_cullParams.x);
-	for (int base = 0; base < sourceCount; base += 64)
-	{
-		int index = base + thread;
-		if (index < sourceCount)
-		{
-			int source = index * 5;
-			vec4 bounds = sourceRecords[source + 4];
-			bool visible = true;
-			if (bounds.w >= 0.0)
-			{
-				for (int planeIndex = 0; planeIndex < 6 && visible; ++planeIndex)
-				{
-					vec4 plane = u_cullPlanes[planeIndex];
-					float distance = dot(plane.xyz, bounds.xyz) + plane.w;
-					if (distance < -bounds.w)
-					{
-						visible = false;
-					}
-				}
-			}
-			if (visible)
-			{
-				uint slot;
-				atomicFetchAndAdd(s_visibleCount, 1u, slot);
-				int target = int(slot) * 4;
-				visibleRecords[target + 0] = sourceRecords[source + 0];
-				visibleRecords[target + 1] = sourceRecords[source + 1];
-				visibleRecords[target + 2] = sourceRecords[source + 2];
-				visibleRecords[target + 3] = sourceRecords[source + 3];
-			}
-		}
-	}
-	barrier();
-
-	if (thread == 0)
-	{
-		uint count = s_visibleCount;
-		instanceCounter[0] = count;
-		drawIndexedIndirect(
-			indirectDraws,
-			0u,
-			uint(u_cullParams.y),
-			count,
-			uint(u_cullParams.z),
-			uint(u_cullParams.w),
-			0u);
-	}
+    uint index = gl_GlobalInvocationID.x;
+    bool visible = index < uint(u_cullParams.x);
+    uint source = index * 5u;
+    if (visible)
+    {
+        vec4 bounds = sourceRecords[source + 4u];
+        if (u_cullParams.w > 0.5)
+        {
+            vec3 delta = sourceRecords[source + 3u].xyz - u_cullLodPosition.xyz;
+            float distanceSquared = dot(delta, delta);
+            visible = distanceSquared >= u_cullParams.y &&
+                (u_cullParams.z <= 0.0 || distanceSquared < u_cullParams.z);
+        }
+        if (visible && bounds.w >= 0.0)
+        {
+            if (u_cullCamera.w > 0.5)
+            {
+                vec3 relative = bounds.xyz - u_cullCamera.xyz;
+                float depth = dot(relative, u_cullView[0].xyz);
+                float scale = u_cullView[3].y > 0.5 ? max(depth, 0.0) : 1.0;
+                visible = depth + bounds.w >= u_cullView[0].w &&
+                    depth - bounds.w <= u_cullView[3].x &&
+                    abs(dot(relative, u_cullView[1].xyz)) <=
+                        u_cullView[1].w * scale + bounds.w * u_cullView[3].z &&
+                    abs(dot(relative, u_cullView[2].xyz)) <=
+                        u_cullView[2].w * scale + bounds.w * u_cullView[3].w;
+            }
+            else
+            {
+                for (int planeIndex = 0; planeIndex < 6 && visible; ++planeIndex)
+                {
+                    vec4 plane = u_cullPlanes[planeIndex];
+                    visible = dot(plane.xyz, bounds.xyz) + plane.w >= -bounds.w;
+                }
+            }
+        }
+    }
+    uint localSlot = 0u;
+    if (visible)
+    {
+        atomicFetchAndAdd(s_visibleCount, 1u, localSlot);
+    }
+    barrier();
+    if (thread == 0u)
+    {
+        s_outputBase = 0u;
+        if (s_visibleCount > 0u)
+        {
+            atomicFetchAndAdd(instanceCounter[0], s_visibleCount, s_outputBase);
+        }
+    }
+    barrier();
+    if (visible)
+    {
+        uint target = (s_outputBase + localSlot) * 4u;
+        visibleRecords[target + 0u] = sourceRecords[source + 0u];
+        visibleRecords[target + 1u] = sourceRecords[source + 1u];
+        visibleRecords[target + 2u] = sourceRecords[source + 2u];
+        visibleRecords[target + 3u] = sourceRecords[source + 3u];
+    }
 }
