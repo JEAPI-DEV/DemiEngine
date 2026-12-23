@@ -35,9 +35,8 @@ std::optional<std::size_t> EntityLookup::index(const EntityCollection &entities,
   const auto match = std::ranges::find(entities, id, &Entity::id);
   if (match == entities.end())
     return std::nullopt;
-  const auto position = static_cast<std::size_t>(match - entities.begin());
   rebuild(entities);
-  return position;
+  return static_cast<std::size_t>(match - entities.begin());
 }
 
 Entity *EntityLookup::find(EntityCollection &entities, const std::string &id) {

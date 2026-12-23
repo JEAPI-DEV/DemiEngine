@@ -33,14 +33,12 @@ void cancelSubtreeInteraction(UiDocument &document,
 
 UiNode *UiStateController::find(UiDocument &document,
                                 const std::string_view id) const {
-  const auto found = std::ranges::find(document.nodes, id, &UiNode::id);
-  return found == document.nodes.end() ? nullptr : &*found;
+  return document.findNode(id);
 }
 
 const UiNode *UiStateController::find(const UiDocument &document,
                                       const std::string_view id) const {
-  const auto found = std::ranges::find(document.nodes, id, &UiNode::id);
-  return found == document.nodes.end() ? nullptr : &*found;
+  return document.findNode(id);
 }
 
 namespace {

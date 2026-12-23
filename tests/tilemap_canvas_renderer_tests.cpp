@@ -58,6 +58,35 @@ int main() {
   assert(canvas.statistics().quads == 2);
   static_cast<void>(graphics.endFrame());
 
+  // A large map only prepares cells intersecting the view, and authored
+  // overrides still replace visible tiles.
+  maps.emplace("asset://large", TilemapAsset2D{
+      .tileWidth = 1,
+      .tileHeight = 1,
+      .columns = 100,
+      .rows = 10,
+      .layers = {{.name = "ground", .tiles = std::vector<int>(1000, 1)}},
+      .tilesets = {{.texture = "asset://tiles",
+                    .firstTile = 1,
+                    .tileWidth = 1,
+                    .tileHeight = 1}},
+  });
+  World largeWorld;
+  Entity largeEntity;
+  largeEntity.id = "large_map";
+  largeEntity.setComponent(Transform2DComponent{});
+  Tilemap2DComponent largeTilemap{.asset = "asset://large",
+                                    .pixelsPerUnit = 1};
+  largeTilemap.tileOverrides.emplace("ground/1/5", 0);
+  largeEntity.setComponent(std::move(largeTilemap));
+  largeWorld.entities.push_back(std::move(largeEntity));
+  assert(canvas.begin(0, 100, 100, 0, error));
+  assert(renderer.draw(largeWorld, Camera2DComponent{.orthographicSize = 1},
+                        {0.0F, 5.5F}, 100, 100, 0));
+  assert(canvas.flush(error));
+  assert(canvas.statistics().quads == 5);
+  static_cast<void>(graphics.endFrame());
+
   textures.clear();
   canvas.shutdown();
   commands.reset();

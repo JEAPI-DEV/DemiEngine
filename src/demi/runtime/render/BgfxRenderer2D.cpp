@@ -5,6 +5,7 @@
 #include "demi/runtime/render/ParticleSystem2D.h"
 #include "demi/runtime/render/backend/RenderAssetLoading.h"
 #include "demi/runtime/render/backend/SvgDecoder2D.h"
+#include "demi/runtime/ui/TextLayoutEngine.h"
 #include "demi/runtime/render/bgfx2d/ColliderCanvasRenderer.h"
 #include "demi/runtime/render/bgfx2d/ColorPacking2D.h"
 #include "demi/runtime/render/bgfx2d/DebugCanvasRenderer.h"
@@ -40,6 +41,7 @@ BgfxRenderer2D::BgfxRenderer2D(GpuResources &resources,
                                RenderCommands &commands)
     : canvas_(resources, commands), font_(resources), textures_(resources),
       materials_(resources),
+      textLayoutCache_(std::make_unique<ui::TextLayoutCache>(512)),
       particles_(std::make_unique<ParticleSimulation>()),
       fog_(std::make_unique<FogCanvasRenderer>(resources)) {}
 
@@ -347,7 +349,7 @@ bool BgfxRenderer2D::drawUi(const ui::UiDocument &document) {
                           ? external->second
                           : textures_.resolve(id);
              },
-             &textureAnimations_, animationTime_)
+             &textureAnimations_, animationTime_, textLayoutCache_.get())
       .draw(document, viewportWidth_, viewportHeight_);
 }
 

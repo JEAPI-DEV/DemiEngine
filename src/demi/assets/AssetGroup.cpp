@@ -1,5 +1,7 @@
 #include "demi/assets/AssetGroup.h"
 
+#include "demi/runtime/concurrency/JobSystem.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -174,9 +176,14 @@ std::string_view assetGroupStageName(const AssetGroupStage stage) {
 }
 
 struct AssetGroupService::Work {
+  struct Result {
+    std::optional<DecodedAsset> decoded;
+    std::string error;
+  };
   const AssetManifest *asset = nullptr;
   std::shared_ptr<AssetResourceLoader> loader;
-  std::future<std::pair<std::optional<DecodedAsset>, std::string>> future;
+  std::shared_ptr<Result> result;
+  demi::runtime::JobHandle job;
   std::optional<DecodedAsset> decoded;
   bool uploaded = false;
   std::size_t pendingBytes = 0;
@@ -292,16 +299,25 @@ void AssetGroupService::uploadReady(const AssetGroupRequestHandle handle,
 
 AssetGroupService::AssetGroupService(const AssetRegistry &registry,
                                      AssetGroupRootResolver rootResolver)
-    : registry_(registry), rootResolver_(std::move(rootResolver)) {}
+    : registry_(registry), rootResolver_(std::move(rootResolver)),
+      jobs_(std::make_unique<demi::runtime::JobSystem>(
+          std::clamp<std::size_t>(
+              demi::runtime::JobSystem::defaultWorkerCount(), 1, 4))) {}
 
 AssetGroupService::~AssetGroupService() {
   for (auto &[handle, request] : requests_) {
     for (const auto &batch : request.uploadBatches) {
       batch.loader->cancelUploadBatch(batch.assetIds);
     }
-    for (Work &work : request.work)
-      if (work.future.valid())
-        work.future.wait();
+    for (Work &work : request.work) {
+      if (!work.job)
+        continue;
+      try {
+        work.job.wait();
+      } catch (...) {
+        // Shutdown ignores decode failures; the request is being destroyed.
+      }
+    }
   }
   std::vector<std::string> assetIds;
   assetIds.reserve(resources_.size());
@@ -399,12 +415,19 @@ AssetGroupService::prepare(const AssetGroupDescriptor &group,
                                                .preparingRequests = {handle}});
     (void)unused;
     request.heldAssets.insert(asset->id);
-    work.future = std::async(
-        std::launch::async, [asset, loader = work.loader,
-                             cancellation = resource->second.cancellation] {
-          std::string error;
-          auto decoded = loader->readAndDecode(*asset, *cancellation, error);
-          return std::make_pair(std::move(decoded), std::move(error));
+    work.result = std::make_shared<Work::Result>();
+    auto result = work.result;
+    work.job = jobs_->submit(
+        [asset, loader = work.loader,
+         cancellation = resource->second.cancellation, result] {
+          try {
+            result->decoded =
+                loader->readAndDecode(*asset, *cancellation, result->error);
+          } catch (const std::exception &exception) {
+            result->error = exception.what();
+          } catch (...) {
+            result->error = "Resource decode failed.";
+          }
         });
     request.work.push_back(std::move(work));
   }
@@ -423,11 +446,10 @@ void AssetGroupService::update(double uploadBudgetMilliseconds) {
         request.progress.stage == AssetGroupStage::Ready)
       continue;
     for (Work &work : request.work) {
-      if (work.decoded || work.uploaded || !work.future.valid() ||
-          work.future.wait_for(std::chrono::seconds(0)) !=
-              std::future_status::ready)
+      if (work.decoded || work.uploaded || !work.job || !work.job.ready())
         continue;
-      auto [decoded, error] = work.future.get();
+      std::optional<DecodedAsset> decoded = std::move(work.result->decoded);
+      std::string error = std::move(work.result->error);
       request.progress.pendingBytes -= work.pendingBytes;
       if (!decoded) {
         if (const auto resource = resources_.find(work.asset->id);

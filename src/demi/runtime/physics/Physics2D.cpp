@@ -36,6 +36,44 @@ bool reportsContacts(const Entity &entity) {
   return body == nullptr || body->reportContacts;
 }
 
+// Static bodies never move under simulation and need no interpolation entry.
+bool needsPresentationPose2D(const Entity &entity) {
+  const auto *body = entity.component<Rigidbody2DComponent>();
+  return body != nullptr &&
+         (body->bodyType == "dynamic" || body->bodyType == "kinematic");
+}
+
+// Membership is invalidated by component storage or authored order changes,
+// not by value updates such as moving a body each step.
+const std::vector<std::size_t> &
+physicsEntityIndicesForStep2D(const World &world) {
+  struct Cache {
+    const World *world = nullptr;
+    std::uint64_t registryIdentity = 0;
+    std::uint64_t storageRevision = 0;
+    std::uint64_t orderRevision = 0;
+    std::size_t entityCount = 0;
+    std::vector<std::size_t> indices;
+  };
+  thread_local Cache cache;
+  const auto &registry = world.entities.componentRegistry();
+  const bool current = cache.world == &world &&
+                        cache.registryIdentity == registry.identity() &&
+                        cache.storageRevision == registry.storageRevision() &&
+                        cache.orderRevision ==
+                            world.entities.orderRevision() &&
+                        cache.entityCount == world.entities.size();
+  if (!current) {
+    cache.world = &world;
+    cache.registryIdentity = registry.identity();
+    cache.storageRevision = registry.storageRevision();
+    cache.orderRevision = world.entities.orderRevision();
+    cache.entityCount = world.entities.size();
+    cache.indices = physics2d_detail::physicsEntityIndices2D(world);
+  }
+  return cache.indices;
+}
+
 struct EntityContactKey {
   const Entity *entity = nullptr;
   const Entity *other = nullptr;
@@ -91,14 +129,13 @@ bool samePresentationRotation(const float left, const float right) {
 
 void beginPhysicsPresentationStep2D(
     World &world, std::span<const std::size_t> entityIndices) {
-  std::unordered_set<std::string> liveEntityIds;
+  std::unordered_set<std::string_view> liveEntityIds;
   liveEntityIds.reserve(entityIndices.size());
   for (const auto entityIndex : entityIndices) {
     const Entity &entity = world.entities[entityIndex];
     const auto *transform = entity.component<Transform2DComponent>();
     if (!entity.enabled || transform == nullptr ||
-        (!entity.hasComponent<Rigidbody2DComponent>() &&
-         !hasCollider(entity))) {
+        !needsPresentationPose2D(entity)) {
       continue;
     }
     liveEntityIds.insert(entity.id);
@@ -125,7 +162,7 @@ void beginPhysicsPresentationStep2D(
   }
   std::erase_if(world.physicsPresentationPoses2D,
                 [&liveEntityIds](const auto &entry) {
-                  return !liveEntityIds.contains(entry.first);
+                  return !liveEntityIds.contains(std::string_view(entry.first));
                 });
 }
 
@@ -134,7 +171,8 @@ void finishPhysicsPresentationStep2D(
   for (const auto entityIndex : entityIndices) {
     const Entity &entity = world.entities[entityIndex];
     const auto *transform = entity.component<Transform2DComponent>();
-    if (!entity.enabled || transform == nullptr)
+    if (!entity.enabled || transform == nullptr ||
+        !needsPresentationPose2D(entity))
       continue;
     const auto found = world.physicsPresentationPoses2D.find(entity.id);
     if (found == world.physicsPresentationPoses2D.end())
@@ -148,7 +186,7 @@ void finishPhysicsPresentationStep2D(
 
 void stepPhysics2D(World &world, const float fixedDt,
                    const PhysicsSettings2D &settings) {
-  const auto entityIndices = physics2d_detail::physicsEntityIndices2D(world);
+  const auto &entityIndices = physicsEntityIndicesForStep2D(world);
   const bool hasParents =
       std::ranges::any_of(entityIndices, [&](std::size_t index) {
         return !world.entities[index]
@@ -277,7 +315,7 @@ void stepPhysics2D(World &world, const float fixedDt,
     return signature;
   };
 
-  std::unordered_set<std::string> liveEntityIds;
+  std::unordered_set<std::string_view> liveEntityIds;
   liveEntityIds.reserve(entityIndices.size());
   std::unordered_map<const b2Body *, Entity *> entitiesByBody;
   entitiesByBody.reserve(entityIndices.size());
@@ -407,7 +445,7 @@ void stepPhysics2D(World &world, const float fixedDt,
     ProfileScope scope("Physics2D.remove_bodies");
     for (auto iterator = state.bodies.begin();
          iterator != state.bodies.end();) {
-      if (liveEntityIds.contains(iterator->first)) {
+      if (liveEntityIds.contains(std::string_view(iterator->first))) {
         ++iterator;
         continue;
       }

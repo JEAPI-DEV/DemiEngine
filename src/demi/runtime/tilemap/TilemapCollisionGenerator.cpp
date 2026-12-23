@@ -44,14 +44,16 @@ void generateTilemapColliders(World &world, const AssetRegistry &registry) {
         int column = 0;
         while (column < asset->columns) {
           const auto tileAt = [&](const int x) {
-            const std::string overrideKey = layer.name + "/" +
-                                            std::to_string(x) + "/" +
-                                            std::to_string(row);
-            const auto overridden = tilemap->tileOverrides.find(overrideKey);
-            return (overridden != tilemap->tileOverrides.end()
-                        ? overridden->second
-                        : layer.tiles[static_cast<std::size_t>(
-                              row * asset->columns + x)]) > 0;
+            if (!tilemap->tileOverrides.empty()) {
+              const std::string overrideKey = layer.name + "/" +
+                                              std::to_string(x) + "/" +
+                                              std::to_string(row);
+              const auto overridden = tilemap->tileOverrides.find(overrideKey);
+              if (overridden != tilemap->tileOverrides.end())
+                return overridden->second > 0;
+            }
+            return layer.tiles[static_cast<std::size_t>(
+                        row * asset->columns + x)] > 0;
           };
           if (!tileAt(column)) {
             ++column;

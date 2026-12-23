@@ -114,14 +114,16 @@ bool EditorWorkspace::open(std::filesystem::path projectPath,
     projectPath /= "demi.project.json";
   projectPath = std::filesystem::absolute(projectPath).lexically_normal();
 
+  AssetRegistry projectAssets;
   try {
-    assets::prepareTerrainAssets(loadAssetRegistry(projectPath.parent_path()));
+    projectAssets = loadAssetRegistry(projectPath.parent_path());
+    assets::prepareTerrainAssets(projectAssets);
   } catch (const std::exception &failure) {
     error = failure.what();
     return false;
   }
 
-  auto loaded = runtime::loadProject(projectPath, error);
+  auto loaded = runtime::loadProject(projectPath, error, &projectAssets);
   if (!loaded)
     return false;
 
@@ -341,21 +343,23 @@ bool EditorWorkspace::refresh(std::string &error) {
         "refreshing.";
     return false;
   }
+  AssetRegistry projectAssets;
   try {
-    assets::prepareTerrainAssets(
-        loadAssetRegistry(project_->project.projectDirectory));
+    projectAssets = loadAssetRegistry(project_->project.projectDirectory);
+    assets::prepareTerrainAssets(projectAssets);
   } catch (const std::exception &failure) {
     error = failure.what();
     return false;
   }
-  auto loaded = runtime::loadProject(projectPath_, error);
+  auto loaded = runtime::loadProject(projectPath_, error, &projectAssets);
   if (!loaded)
     return false;
   const std::string activeSceneId = project_->world.activeSceneId;
   if (!editingPrefab_ && !activeSceneId.empty() &&
       activeSceneId != loaded->project.mainScene) {
     auto activeWorld =
-        runtime::loadScene(loaded->project, activeSceneId, error);
+        runtime::loadScene(loaded->project, activeSceneId, error, nullptr,
+                            &projectAssets);
     if (!activeWorld)
       return false;
     loaded->world = std::move(*activeWorld);
@@ -568,7 +572,9 @@ bool EditorWorkspace::resolveExternalChange(
   if (!sceneDocument_.resolveExternalChange(decision, copyPath, error))
     return false;
   if (decision == ExternalChangeDecision::ReloadFromDisk) {
-    auto loaded = runtime::loadProject(projectPath_, error);
+    const AssetRegistry projectAssets =
+        loadAssetRegistry(projectPath_.parent_path());
+    auto loaded = runtime::loadProject(projectPath_, error, &projectAssets);
     if (!loaded) {
       sceneDocument_ = std::move(before);
       workspaceOperationError_ = error;

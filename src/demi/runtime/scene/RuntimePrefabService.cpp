@@ -93,21 +93,25 @@ RuntimePrefabService::beginPreparationBatch(
     const AssetRegistry *verifiedRegistry) {
   auto previous = resolution_;
   if (!resolution_) {
-    resolution_ = verifiedRegistry
+    const AssetRegistry *registry = verifiedRegistry ? verifiedRegistry
+                                                      : verifiedRegistry_;
+    resolution_ = registry
                       ? std::make_shared<composition::PrefabResolutionContext>(
-                            *verifiedRegistry)
+                            *registry)
                       : std::make_shared<composition::PrefabResolutionContext>(
                             projectDirectory_);
   }
   return PreparationBatch(*this, std::move(previous));
 }
 
-void RuntimePrefabService::configure(std::filesystem::path projectDirectory) {
+void RuntimePrefabService::configure(std::filesystem::path projectDirectory,
+                                       const AssetRegistry *verifiedRegistry) {
   projectDirectory_ = std::move(projectDirectory);
   projectRoot_ =
       projectDirectory_.empty()
           ? std::filesystem::path{}
           : std::filesystem::absolute(projectDirectory_).lexically_normal();
+  verifiedRegistry_ = verifiedRegistry;
   instances_.clear();
   templates_.configure(projectDirectory_);
   resolution_.reset();

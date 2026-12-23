@@ -170,7 +170,7 @@ bool LuaScriptHost::loadWorldScripts(const ProjectData &project, World &world,
 bool LuaScriptHost::loadDynamicEntityScript(const std::string &entityId,
                                             std::string &error) {
   auto *state = static_cast<lua_State *>(state_);
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   if (state == nullptr || entity == nullptr ||
       !entity->hasComponent<LuaScriptComponent>()) {
     error = "Dynamic LuaScript entity was not found: " + entityId;
@@ -276,7 +276,7 @@ void LuaScriptHost::reloadChangedScripts() {
     if (!script.entityId.empty()) {
       lua_pushstring(state, script.entityId.c_str());
       lua_setfield(state, -2, "entity_id");
-      if (const Entity *entity = findEntity(*world_, script.entityId);
+      if (const Entity *entity = lookupServiceEntity(script.entityId);
           entity != nullptr && entity->hasComponent<LuaScriptComponent>()) {
         (void)entity;
       } else {
@@ -296,7 +296,7 @@ void LuaScriptHost::reloadChangedScripts() {
       luaL_unref(state, LUA_REGISTRYINDEX, newTableRef);
       continue;
     }
-    if (const Entity *entity = findEntity(*world_, script.entityId);
+    if (const Entity *entity = lookupServiceEntity(script.entityId);
         entity != nullptr && entity->hasComponent<LuaScriptComponent>()) {
       if (!applyScriptProperties(
               state, newTableRef,
@@ -664,7 +664,7 @@ bool LuaScriptHost::applyPendingSceneLoad(std::string &error) {
   }
   if (transition->additive) {
     for (const std::string &entityId : transition->loadedEntities) {
-      const Entity *entity = findEntity(*world_, entityId);
+      const Entity *entity = lookupServiceEntity(entityId);
       if (entity == nullptr || !entity->enabled ||
           !entity->hasComponent<LuaScriptComponent>())
         continue;

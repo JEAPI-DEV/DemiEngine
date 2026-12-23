@@ -7,6 +7,11 @@ are registered in `tools/package-store/src/Docs.php`.
 
 This directory keeps material that has a different job:
 
+- [Subsystem connection map](subsystem-map.html) is a self-contained interactive HTML map of every
+  source-level engine subsystem, its direct include dependencies/dependents, coupling metrics, the
+  runtime pipelines and the matched before/after performance measurements. Regenerate it with
+  `python3 scripts/generate_subsystem_map.py`.
+
 - [Regional foliage volumes](foliage-volume-rendering.md) records real source voxelization,
   aggregate tile ownership, GPU brick rendering, cache budgets and remaining cluster/GI gates.
 

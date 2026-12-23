@@ -17,6 +17,12 @@
 #include <unordered_map>
 #include <vector>
 
+namespace demi::runtime {
+namespace ui {
+class TextLayoutCache;
+}
+} // namespace demi::runtime
+
 namespace demi::runtime::render {
 
 // Runtime-facing composition root for the bgfx 2D path. Specialized
@@ -95,6 +101,7 @@ private:
   std::unordered_map<std::string, TextureView2D> externalTextures_;
   std::unordered_map<std::string, TilemapAsset2D> tilemaps_;
   std::unordered_map<std::string, TextureAnimation2D> textureAnimations_;
+  std::unique_ptr<ui::TextLayoutCache> textLayoutCache_;
   class ParticleSimulation;
   std::unique_ptr<ParticleSimulation> particles_;
   std::unique_ptr<FogCanvasRenderer> fog_;

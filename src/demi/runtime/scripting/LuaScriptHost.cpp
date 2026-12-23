@@ -177,8 +177,7 @@ void LuaScriptHost::start() {
   }
   for (ScriptInstance &script : scripts_) {
     if (!script.entityId.empty()) {
-      const Entity *entity =
-          world_ == nullptr ? nullptr : findEntity(*world_, script.entityId);
+      const Entity *entity = lookupServiceEntity(script.entityId);
       if (entity != nullptr && !entity->enabled)
         continue;
     }
@@ -253,8 +252,7 @@ void LuaScriptHost::update(const float dt) {
 
   for (const ScriptInstance &script : scripts_) {
     if (!script.entityId.empty()) {
-      const Entity *entity =
-          world_ == nullptr ? nullptr : findEntity(*world_, script.entityId);
+      const Entity *entity = lookupServiceEntity(script.entityId);
       if (entity != nullptr && !entity->enabled)
         continue;
     }
@@ -273,8 +271,7 @@ void LuaScriptHost::fixedUpdate(const float dt) {
   }
   for (const ScriptInstance &script : scripts_) {
     if (!script.entityId.empty()) {
-      const Entity *entity =
-          world_ == nullptr ? nullptr : findEntity(*world_, script.entityId);
+      const Entity *entity = lookupServiceEntity(script.entityId);
       if (entity != nullptr && !entity->enabled)
         continue;
     }

@@ -122,10 +122,11 @@ bool initializePendingEntities(LuaScriptHost &host, World &world,
       return false;
     }
     const auto pendingBody = reader.rigidbodyState3D(root);
+    const auto pendingForward = reader.entityForward3D(root);
     return pendingBody && pendingBody->mass == 3.0F &&
+           pendingForward.has_value() &&
            findEntity(world, root) == nullptr &&
-           findEntity(world, "pending_direct_probe") == nullptr &&
-           !reader.entityForward3D(root);
+           findEntity(world, "pending_direct_probe") == nullptr;
   };
   return callback();
 }

@@ -15,8 +15,8 @@ bool uiPointInsideScrollClip(const UiDocument &document, const UiNode &node,
   std::string parent = node.parent;
   for (std::size_t depth = 0; !parent.empty() && depth < document.nodes.size();
        ++depth) {
-    const auto found = std::ranges::find(document.nodes, parent, &UiNode::id);
-    if (found == document.nodes.end())
+    const UiNode *found = document.findNode(parent);
+    if (found == nullptr)
       return false;
     const auto &rect = found->resolved;
     if (found->type == "scroll" &&

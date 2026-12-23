@@ -86,7 +86,8 @@ public:
   // outermost scope releases it; later batches validate packages afresh.
   [[nodiscard]] PreparationBatch
   beginPreparationBatch(const AssetRegistry *verifiedRegistry = nullptr);
-  void configure(std::filesystem::path projectDirectory);
+  void configure(std::filesystem::path projectDirectory,
+                  const AssetRegistry *verifiedRegistry = nullptr);
   void setTemplateCacheCapacity(std::size_t entries) {
     templates_.setCapacity(entries);
   }
@@ -142,6 +143,7 @@ private:
 
   std::filesystem::path projectDirectory_;
   std::filesystem::path projectRoot_;
+  const AssetRegistry *verifiedRegistry_ = nullptr;
   std::unordered_map<std::string, Instance> instances_;
   PrefabTemplateCache templates_;
   std::shared_ptr<composition::PrefabResolutionContext> resolution_;

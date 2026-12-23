@@ -10,12 +10,10 @@
 namespace demi::runtime::ui {
 namespace {
 UiNode *find(UiDocument &document, const std::string_view id) {
-  const auto value = std::ranges::find(document.nodes, id, &UiNode::id);
-  return value == document.nodes.end() ? nullptr : &*value;
+  return document.findNode(id);
 }
 const UiNode *find(const UiDocument &document, const std::string_view id) {
-  const auto value = std::ranges::find(document.nodes, id, &UiNode::id);
-  return value == document.nodes.end() ? nullptr : &*value;
+  return document.findNode(id);
 }
 bool validId(const std::string_view id) {
   return !id.empty() && std::ranges::all_of(id, [](const unsigned char value) {

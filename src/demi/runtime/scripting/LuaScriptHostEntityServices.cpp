@@ -254,7 +254,7 @@ bool LuaScriptHost::setEntityScale3D(const std::string &entityId, const float x,
 std::optional<Vec3>
 LuaScriptHost::entityForward3D(const std::string &entityId) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto transform = entity != nullptr
                              ? resolveWorldTransform3D(*world_, *entity)
                              : std::nullopt;
@@ -265,7 +265,7 @@ LuaScriptHost::entityForward3D(const std::string &entityId) const {
 std::optional<Vec3>
 LuaScriptHost::entityRight3D(const std::string &entityId) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto transform = entity != nullptr
                              ? resolveWorldTransform3D(*world_, *entity)
                              : std::nullopt;
@@ -275,7 +275,7 @@ LuaScriptHost::entityRight3D(const std::string &entityId) const {
 std::optional<Vec3>
 LuaScriptHost::entityUp3D(const std::string &entityId) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto transform = entity != nullptr
                              ? resolveWorldTransform3D(*world_, *entity)
                              : std::nullopt;
@@ -309,7 +309,7 @@ LuaScriptHost::cameraRay3D(const std::string &entityId, const float screenX,
                            const float screenY, const float viewportWidth,
                            const float viewportHeight) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto *camera =
       entity != nullptr ? entity->component<Camera3DComponent>() : nullptr;
   const auto transform = entity != nullptr
@@ -326,7 +326,7 @@ std::optional<Vec2> LuaScriptHost::cameraWorldToScreen3D(
     const float worldZ, const float viewportWidth,
     const float viewportHeight) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto *camera =
       entity != nullptr ? entity->component<Camera3DComponent>() : nullptr;
   const auto transform = entity != nullptr
@@ -343,7 +343,7 @@ std::optional<Vec3> LuaScriptHost::cameraScreenToWorld3D(
     const float viewportWidth, const float viewportHeight,
     const float distance) const {
   const Entity *entity =
-      world_ != nullptr ? findEntity(*world_, entityId) : nullptr;
+      lookupServiceEntity(entityId);
   const auto *camera =
       entity != nullptr ? entity->component<Camera3DComponent>() : nullptr;
   const auto transform = entity != nullptr

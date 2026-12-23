@@ -70,6 +70,13 @@ bool SpriteCanvasRenderer::draw(const World &world,
         (sprite.size.x > 0.0F ? sprite.size.x : 1.0F) * std::abs(scale.x) * ppu;
     const float height =
         (sprite.size.y > 0.0F ? sprite.size.y : 1.0F) * std::abs(scale.y) * ppu;
+    // Conservative bounding circle around the sprite anchor: skips material,
+    // texture and draw work for content entirely outside the view.
+    const float radius = std::hypot(width, height);
+    if (screenX + radius < 0.0F || screenX - radius > viewportWidth ||
+        screenY + radius < 0.0F || screenY - radius > viewportHeight) {
+      continue;
+    }
     const std::uint32_t color = packVertexColorRgba8(sprite.color);
     const MaterialBinding *material =
         materials_ == nullptr ? nullptr : materials_->find(sprite.material);

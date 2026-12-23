@@ -17,8 +17,8 @@ bool available(const UiDocument &document, const UiNode &node) {
     return false;
   std::string parent = node.parent;
   while (!parent.empty()) {
-    const auto found = std::ranges::find(document.nodes, parent, &UiNode::id);
-    if (found == document.nodes.end() || !found->visible || found->disabled)
+    const UiNode *found = document.findNode(parent);
+    if (found == nullptr || !found->visible || found->disabled)
       return false;
     parent = found->parent;
   }
@@ -56,11 +56,12 @@ bool belongsTo(const UiDocument &document, const UiNode &node,
   if (ancestor.empty())
     return true;
   std::string current = node.id;
-  while (!current.empty()) {
+  for (std::size_t depth = 0; !current.empty() && depth < document.nodes.size();
+       ++depth) {
     if (current == ancestor)
       return true;
-    const auto found = std::ranges::find(document.nodes, current, &UiNode::id);
-    if (found == document.nodes.end())
+    const UiNode *found = document.findNode(current);
+    if (found == nullptr)
       return false;
     current = found->parent;
   }
@@ -82,8 +83,7 @@ std::string activeModal(const UiDocument &document) {
 
 
 UiNode *find(UiDocument &document, const std::string_view id) {
-  const auto node = std::ranges::find(document.nodes, id, &UiNode::id);
-  return node == document.nodes.end() ? nullptr : &*node;
+  return document.findNode(id);
 }
 
 UiNode *hitTest(UiDocument &document, const Vec2 position) {

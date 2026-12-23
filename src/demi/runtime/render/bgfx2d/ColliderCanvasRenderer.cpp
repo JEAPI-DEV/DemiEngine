@@ -170,39 +170,53 @@ bool ColliderCanvasRenderer::draw(const World &world,
                            entity.hasComponent<IsoTransformComponent>())))
       continue;
 
+    const auto *box = entity.component<BoxCollider2DComponent>();
+    if (box != nullptr && !forceVisible && !box->debugVisible)
+      box = nullptr;
+    const auto *circle = entity.component<CircleCollider2DComponent>();
+    if (circle != nullptr && !forceVisible && !circle->debugVisible)
+      circle = nullptr;
+    const auto *capsule = entity.component<CapsuleCollider2DComponent>();
+    if (capsule != nullptr && !forceVisible && !capsule->debugVisible)
+      capsule = nullptr;
+    const auto *polygon = entity.component<PolygonCollider2DComponent>();
+    if (polygon != nullptr && !forceVisible && !polygon->debugVisible)
+      polygon = nullptr;
+    const auto *edge = entity.component<EdgeCollider2DComponent>();
+    if (edge != nullptr && !forceVisible && !edge->debugVisible)
+      edge = nullptr;
+    if (box == nullptr && circle == nullptr && capsule == nullptr &&
+        polygon == nullptr && edge == nullptr)
+      continue;
+
+    // Skip projection math for the many simulation entities whose colliders
+    // are not part of the debug overlay.
     const EntityProjection2D screen = projection(
         world, entity, camera, cameraPosition, viewportWidth, viewportHeight);
     const auto *body = entity.component<Rigidbody2DComponent>();
     const std::uint32_t fill = body != nullptr && body->bodyType == "static"
                                    ? StaticFill
                                    : DynamicFill;
-    if (const auto *box = entity.component<BoxCollider2DComponent>();
-        box != nullptr && (forceVisible || box->debugVisible)) {
+    if (box != nullptr) {
       if (!drawBox(canvas_, screen, *box, fill))
         return false;
       continue;
     }
-    if (const auto *circle = entity.component<CircleCollider2DComponent>();
-        circle != nullptr && (forceVisible || circle->debugVisible)) {
+    if (circle != nullptr) {
       if (!drawCircle(canvas_, screen, *circle, fill))
         return false;
       continue;
     }
-    if (const auto *capsule = entity.component<CapsuleCollider2DComponent>();
-        capsule != nullptr && (forceVisible || capsule->debugVisible)) {
+    if (capsule != nullptr) {
       if (!drawCapsule(canvas_, screen, *capsule, fill))
         return false;
       continue;
     }
 
-    const auto *polygon = entity.component<PolygonCollider2DComponent>();
-    const auto *edge = entity.component<EdgeCollider2DComponent>();
     const std::vector<Vec2> *source =
-        polygon != nullptr && (forceVisible || polygon->debugVisible)
-            ? &polygon->points
-        : edge != nullptr && (forceVisible || edge->debugVisible)
-            ? &edge->points
-            : nullptr;
+        polygon != nullptr ? &polygon->points
+        : edge != nullptr  ? &edge->points
+                            : nullptr;
     if (source == nullptr)
       continue;
     const Vec2 offset = polygon != nullptr ? polygon->offset : Vec2{};

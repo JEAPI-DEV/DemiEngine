@@ -1,4 +1,5 @@
 #pragma once
+#include "demi/core/StringHash.h"
 #include "demi/runtime/ui/UiImageSkin.h"
 
 #include "demi/runtime/scene/model/SceneTypes.h"
@@ -7,8 +8,10 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace demi::runtime::ui {
@@ -185,16 +188,48 @@ struct UiDocument {
   }
   [[nodiscard]] std::uint64_t layoutRevision() const { return layoutRevision_; }
 
+  // Stable-ID lookup reused by layout, interaction, state, events and
+  // renderers. The index validates every hit; a stale or missing entry falls
+  // back to the authoritative vector and refreshes the index only on a match,
+  // so genuine misses (common for optional HUD nodes) stay allocation-free.
+  [[nodiscard]] const UiNode *findNode(const std::string_view id) const {
+    if (id.empty())
+      return nullptr;
+    if (nodeIndexSize_ != nodes.size())
+      rebuildNodeIndex();
+    const auto found = nodeIndex_.find(id);
+    if (found != nodeIndex_.end() && found->second < nodes.size() &&
+        nodes[found->second].id == id)
+      return &nodes[found->second];
+    const auto match = std::ranges::find(nodes, id, &UiNode::id);
+    if (match == nodes.end())
+      return nullptr;
+    rebuildNodeIndex();
+    return &*match;
+  }
+  [[nodiscard]] UiNode *findNode(const std::string_view id) {
+    return const_cast<UiNode *>(std::as_const(*this).findNode(id));
+  }
+
 private:
   friend class UiLayoutEngine;
   friend std::vector<UiPresentationNode>
   buildUiPresentation(const UiDocument &document);
+  void rebuildNodeIndex() const {
+    nodeIndex_.clear();
+    nodeIndex_.reserve(nodes.size());
+    for (std::size_t index = 0; index < nodes.size(); ++index)
+      nodeIndex_.try_emplace(nodes[index].id, index);
+    nodeIndexSize_ = nodes.size();
+  }
   mutable bool layoutDirty_ = true;
   mutable Vec2 layoutViewport_{};
   mutable std::uint64_t layoutRevision_ = 0;
   mutable bool presentationDirty_ = true;
   mutable std::vector<UiPresentationCacheEntry> presentationCache_;
-
+  mutable std::unordered_map<std::string, std::size_t, demi::StringHash,
+                              std::equal_to<>> nodeIndex_;
+  mutable std::size_t nodeIndexSize_ = 0;
 };
 
 } // namespace demi::runtime::ui

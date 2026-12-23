@@ -54,9 +54,7 @@ void LuaScriptHost::setPrefabTemplateCacheCapacity(std::size_t entries) {
 }
 
 bool LuaScriptHost::entityExists(const std::string &entityId) const {
-  return world_ != nullptr &&
-         (findEntity(*world_, entityId) != nullptr ||
-          worldCommands_.pendingEntity(entityId) != nullptr);
+  return lookupServiceEntity(entityId) != nullptr;
 }
 
 bool LuaScriptHost::createEntity(Entity entity) {
@@ -103,10 +101,7 @@ bool LuaScriptHost::setEntityEnabled(const std::string &entityId,
 }
 
 bool LuaScriptHost::isEntityEnabled(const std::string &entityId) const {
-  const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
-  if (entity == nullptr)
-    entity = worldCommands_.pendingEntity(entityId);
+  const Entity *entity = lookupServiceEntity(entityId);
   return entity != nullptr && entity->enabled;
 }
 
@@ -125,10 +120,7 @@ bool LuaScriptHost::removeEntityComponent(const std::string &entityId,
 
 bool LuaScriptHost::hasEntityComponent(const std::string &entityId,
                                        const std::string &component) const {
-  const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
-  if (entity == nullptr)
-    entity = worldCommands_.pendingEntity(entityId);
+  const Entity *entity = lookupServiceEntity(entityId);
   return entity != nullptr &&
          RuntimeObjectModel::hasComponent(*entity, component);
 }
@@ -136,10 +128,7 @@ bool LuaScriptHost::hasEntityComponent(const std::string &entityId,
 std::optional<nlohmann::json> LuaScriptHost::entityComponentField(
     const std::string &entityId, const std::string &component,
     const std::string &field) const {
-  const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
-  if (entity == nullptr)
-    entity = worldCommands_.pendingEntity(entityId);
+  const Entity *entity = lookupServiceEntity(entityId);
   return entity == nullptr
              ? std::nullopt
              : RuntimeObjectModel::componentField(*entity, component, field);
@@ -217,7 +206,7 @@ void LuaScriptHost::flushWorldCommands() {
         mutation.kind == WorldMutationKind::EnabledChanged ||
         (mutation.kind == WorldMutationKind::ComponentAdded &&
          mutation.component == LuaScriptComponent::typeName);
-    const Entity *entity = findEntity(*world_, mutation.entityId);
+    const Entity *entity = lookupServiceEntity(mutation.entityId);
     if (!scriptMayHaveBeenAdded || entity == nullptr ||
         !entity->enabled || !entity->hasComponent<LuaScriptComponent>())
       continue;

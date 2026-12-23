@@ -366,12 +366,18 @@ std::string cacheKey(const TextLayoutRequest &request) {
          std::to_string(static_cast<int>(request.overflow)) + ':' +
          std::to_string(request.maxLines) + ':' +
          std::to_string(static_cast<int>(request.direction)) + ':' +
-         request.locale + ':' + request.font + ':' +
+         std::string(request.locale) + ':' + request.font + ':' +
          std::to_string(request.fontRevision);
 }
 } // namespace
 
 const TextLayoutResult &TextLayoutCache::layout(const TextLayoutRequest &request) {
+  return layout(request, {}, {});
+}
+
+const TextLayoutResult &TextLayoutCache::layout(
+    const TextLayoutRequest &request, const TextMeasure &measure,
+    const TextShape &shape) {
   const std::string key = cacheKey(request);
   if (const auto found = index_.find(key); found != index_.end()) {
     ++hits_;
@@ -379,7 +385,7 @@ const TextLayoutResult &TextLayoutCache::layout(const TextLayoutRequest &request
     return entries_.front().value;
   }
   ++misses_;
-  entries_.push_front({key, TextLayoutEngine{}.layout(request)});
+  entries_.push_front({key, TextLayoutEngine{}.layout(request, measure, shape)});
   index_[key] = entries_.begin();
   while (entries_.size() > capacity_) {
     index_.erase(entries_.back().key);

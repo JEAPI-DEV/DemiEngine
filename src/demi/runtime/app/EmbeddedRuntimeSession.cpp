@@ -101,20 +101,22 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
     return false;
   }
   auto state = std::make_unique<State>();
+  AssetRegistry assetRegistry;
   try {
     const auto directory = std::filesystem::is_directory(projectPath)
                                ? projectPath
                                : projectPath.parent_path();
-    assets::prepareTerrainAssets(loadAssetRegistry(directory));
+    assetRegistry = loadAssetRegistry(directory);
+    assets::prepareTerrainAssets(assetRegistry);
   } catch (const std::exception &exception) {
     error = "Terrain asset preparation failed: " + std::string(exception.what());
     return false;
   }
-  auto loaded = loadProject(projectPath, error);
+  auto loaded = loadProject(projectPath, error, &assetRegistry);
   if (!loaded)
     return false;
   if (!sceneId.empty() && sceneId!=loaded->project.mainScene) {
-    auto selected=loadScene(loaded->project,sceneId,error);
+    auto selected=loadScene(loaded->project,sceneId,error,nullptr,&assetRegistry);
     if (!selected) return false;
     loaded->project.mainScene=sceneId;
     loaded->world=std::move(*selected);
@@ -124,8 +126,7 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
     state->loaded.project.simulation.randomSeed = *options.randomSeed;
   }
   state->lua.applicationServices().setStorageRoot(options.storageRoot);
-  state->assetRegistry =
-      loadAssetRegistry(state->loaded.project.projectDirectory);
+  state->assetRegistry = std::move(assetRegistry);
   if (hasErrors(state->assetRegistry.diagnostics)) {
     error = firstError(state->assetRegistry.diagnostics,
                        "The runtime asset registry is invalid.");
@@ -163,7 +164,8 @@ bool EmbeddedRuntimeSession::start(const std::filesystem::path &projectPath,
   if (state->audioInitialized)
     state->assets.registerLoader(
         state->audio.createAssetLoader(state->assetRegistry));
-  state->prefabs.configure(state->loaded.project.projectDirectory);
+  state->prefabs.configure(state->loaded.project.projectDirectory,
+                           &state->assetRegistry);
   {
     std::string scatterError;
     const auto resolution = materializeTerrainScatter(

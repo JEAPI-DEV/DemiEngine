@@ -54,6 +54,12 @@ int main() {
     UiLayoutEngine{}.ensure(document, document.canvasSize);
   }
   assert(document.layoutRevision() == first + 1);
+  assert(document.findNode("b") != nullptr &&
+         document.findNode("b")->id == "b");
+  document.nodes[2].id = "renamed";
+  assert(document.findNode("b") == nullptr &&
+         document.findNode("renamed")->id == "renamed");
+  document.nodes[2].id = "b";
 
   assert(state.setVisible(document, "a", false));
   assert(bounds(document, "b").x == 0);

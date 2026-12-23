@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
-#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,6 +15,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace demi::runtime {
+class JobSystem;
+}
 
 namespace demi::assets {
 
@@ -178,6 +181,7 @@ private:
   const AssetRegistry &registry_;
   AssetGroupRootResolver rootResolver_;
   std::vector<std::shared_ptr<AssetResourceLoader>> loaders_;
+  std::unique_ptr<demi::runtime::JobSystem> jobs_;
   std::map<AssetGroupRequestHandle, Request> requests_;
   std::map<std::string, Resource> resources_;
   std::map<std::string, AssetGroupRequestHandle> activeGroups_;

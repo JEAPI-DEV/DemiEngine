@@ -6,8 +6,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
 
 namespace demi::runtime::render {
+namespace {
+
+struct ResolvedTileset2D {
+  const TilemapTileset2D *tileset = nullptr;
+  TextureView2D texture;
+  int atlasColumns = 1;
+};
+
+} // namespace
 
 TilemapCanvasRenderer::TilemapCanvasRenderer(
     Canvas2D &canvas, TextureLibrary2D &textures,
@@ -20,8 +30,14 @@ bool TilemapCanvasRenderer::draw(const World &world,
                                  const std::uint16_t viewportWidth,
                                  const std::uint16_t viewportHeight,
                                  const float animationTime) {
-  const float screenPpu = viewportHeight /
-                          std::max(camera.orthographicSize * 2.0F, 1.0F);
+  const float screenPpu =
+      viewportHeight / std::max(camera.orthographicSize * 2.0F, 1.0F);
+  if (screenPpu <= 0.0F) {
+    return true;
+  }
+  const float viewHalfWidth = viewportWidth / (2.0F * screenPpu);
+  const float viewHalfHeight = viewportHeight / (2.0F * screenPpu);
+
   for (const Entity &entity : world.entities) {
     const auto *component = entity.component<Tilemap2DComponent>();
     if (!entity.enabled || component == nullptr ||
@@ -31,38 +47,94 @@ bool TilemapCanvasRenderer::draw(const World &world,
     if (assetEntry == tilemaps_.end())
       continue;
     const TilemapAsset2D &asset = assetEntry->second;
+    if (asset.columns <= 0 || asset.rows <= 0)
+      continue;
     const Vec2 origin = worldPosition2D(world, entity);
     const float tileWorldWidth = asset.tileWidth / component->pixelsPerUnit;
     const float tileWorldHeight = asset.tileHeight / component->pixelsPerUnit;
+    if (tileWorldWidth <= 0.0F || tileWorldHeight <= 0.0F)
+      continue;
+
+    std::unordered_map<int, float> animationDurations;
+    animationDurations.reserve(asset.animations.size());
+    for (const auto &[sourceTile, frames] : asset.animations) {
+      float duration = 0.0F;
+      for (const AnimatedTileFrame2D &frame : frames)
+        duration += frame.duration;
+      animationDurations.emplace(sourceTile, std::max(duration, 0.001F));
+    }
+
     for (const TilemapLayer2D &layer : asset.layers) {
       const Vec2 layerCamera{cameraPosition.x * layer.parallax,
                              cameraPosition.y * layer.parallax};
       const std::uint8_t alpha = static_cast<std::uint8_t>(
           std::lround(std::clamp(layer.opacity, 0.0F, 1.0F) * 255.0F));
-      for (int row = 0; row < asset.rows; ++row) {
-        for (int column = 0; column < asset.columns; ++column) {
+
+      // Only prepare cells that can intersect the view. Row zero is the
+      // authored top row, so its world range ends at origin.y + rows * height.
+      const int firstColumn = std::clamp(
+          static_cast<int>(std::floor(
+              (layerCamera.x - viewHalfWidth - origin.x) / tileWorldWidth)),
+          0, asset.columns - 1);
+      const int lastColumn = std::clamp(
+          static_cast<int>(std::floor(
+              (layerCamera.x + viewHalfWidth - origin.x) / tileWorldWidth)),
+          0, asset.columns - 1);
+      const int firstRow = std::clamp(
+          static_cast<int>(std::ceil(
+              static_cast<float>(asset.rows) - 1.0F -
+              (layerCamera.y + viewHalfHeight - origin.y) / tileWorldHeight)),
+          0, asset.rows - 1);
+      const int lastRow = std::clamp(
+          static_cast<int>(std::floor(
+              static_cast<float>(asset.rows) -
+              (layerCamera.y - viewHalfHeight - origin.y) / tileWorldHeight)),
+          0, asset.rows - 1);
+      if (firstColumn > lastColumn || firstRow > lastRow)
+        continue;
+
+      // Resolve each texture once per layer; the previous code hashed the
+      // texture id for every map cell.
+      std::vector<ResolvedTileset2D> tilesets;
+      tilesets.reserve(asset.tilesets.size());
+      for (const TilemapTileset2D &tileset : asset.tilesets) {
+        if (tileset.tileWidth <= 0 || tileset.tileHeight <= 0)
+          continue;
+        const TextureView2D texture = textures_.resolve(tileset.texture);
+        if (!texture.handle)
+          continue;
+        tilesets.push_back(
+            {.tileset = &tileset,
+             .texture = texture,
+             .atlasColumns = std::max(texture.width / tileset.tileWidth, 1)});
+      }
+      if (tilesets.empty())
+        continue;
+      const bool hasOverrides = !component->tileOverrides.empty();
+
+      for (int row = firstRow; row <= lastRow; ++row) {
+        for (int column = firstColumn; column <= lastColumn; ++column) {
           const std::size_t tileIndex =
               static_cast<std::size_t>(row * asset.columns + column);
           if (tileIndex >= layer.tiles.size())
             continue;
-          const std::string overrideKey = layer.name + "/" +
-                                          std::to_string(column) + "/" +
-                                          std::to_string(row);
-          const auto overridden = component->tileOverrides.find(overrideKey);
-          int tile = overridden != component->tileOverrides.end()
-                         ? overridden->second
-                         : layer.tiles[tileIndex];
+          int tile = layer.tiles[tileIndex];
+          if (hasOverrides) {
+            const std::string overrideKey = layer.name + "/" +
+                                            std::to_string(column) + "/" +
+                                            std::to_string(row);
+            const auto overridden =
+                component->tileOverrides.find(overrideKey);
+            if (overridden != component->tileOverrides.end())
+              tile = overridden->second;
+          }
           if (tile <= 0)
             continue;
           if (const auto animation = asset.animations.find(tile);
               animation != asset.animations.end() &&
               !animation->second.empty()) {
-            float duration = 0.0F;
-            for (const AnimatedTileFrame2D &frame : animation->second)
-              duration += frame.duration;
-            float time =
-                std::fmod(std::max(animationTime, 0.0F),
-                          std::max(duration, 0.001F));
+            float time = std::fmod(std::max(animationTime, 0.0F),
+                                    animationDurations.at(tile));
             for (const AnimatedTileFrame2D &frame : animation->second) {
               tile = frame.tile;
               time -= frame.duration;
@@ -70,23 +142,19 @@ bool TilemapCanvasRenderer::draw(const World &world,
                 break;
             }
           }
-          const TilemapTileset2D *tileset = nullptr;
-          for (const TilemapTileset2D &candidate : asset.tilesets) {
-            if (candidate.firstTile > tile)
+          const ResolvedTileset2D *resolved = nullptr;
+          for (const ResolvedTileset2D &candidate : tilesets) {
+            if (candidate.tileset->firstTile > tile)
               break;
-            tileset = &candidate;
+            resolved = &candidate;
           }
-          if (tileset == nullptr || tileset->tileWidth <= 0 ||
-              tileset->tileHeight <= 0)
+          if (resolved == nullptr)
             continue;
-          const TextureView2D texture = textures_.resolve(tileset->texture);
-          if (!texture.handle)
-            continue;
-          const int atlasColumns =
-              std::max(texture.width / tileset->tileWidth, 1);
-          const int atlasIndex = tile - tileset->firstTile;
+          const TilemapTileset2D &tileset = *resolved->tileset;
+          const int atlasIndex = tile - tileset.firstTile;
           if (atlasIndex < 0)
             continue;
+          const TextureView2D &texture = resolved->texture;
           const float centerX =
               viewportWidth * 0.5F +
               (origin.x + (column + 0.5F) * tileWorldWidth - layerCamera.x) *
@@ -98,15 +166,10 @@ bool TilemapCanvasRenderer::draw(const World &world,
                   screenPpu;
           const float width = tileWorldWidth * screenPpu;
           const float height = tileWorldHeight * screenPpu;
-          if (centerX + width * 0.5F < 0.0F ||
-              centerX - width * 0.5F > viewportWidth ||
-              centerY + height * 0.5F < 0.0F ||
-              centerY - height * 0.5F > viewportHeight)
-            continue;
           const float sourceX =
-              (atlasIndex % atlasColumns) * tileset->tileWidth;
+              (atlasIndex % resolved->atlasColumns) * tileset.tileWidth;
           const float sourceY =
-              (atlasIndex / atlasColumns) * tileset->tileHeight;
+              (atlasIndex / resolved->atlasColumns) * tileset.tileHeight;
           if (!canvas_.image(
                   texture.handle,
                   {.x = centerX - width * 0.5F,
@@ -115,8 +178,8 @@ bool TilemapCanvasRenderer::draw(const World &world,
                    .height = height},
                   {.u0 = sourceX / texture.width,
                    .v0 = sourceY / texture.height,
-                   .u1 = (sourceX + tileset->tileWidth) / texture.width,
-                   .v1 = (sourceY + tileset->tileHeight) / texture.height},
+                   .u1 = (sourceX + tileset.tileWidth) / texture.width,
+                   .v1 = (sourceY + tileset.tileHeight) / texture.height},
                   0x00ffffffU | (static_cast<std::uint32_t>(alpha) << 24U)))
             return false;
         }

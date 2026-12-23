@@ -1,5 +1,6 @@
 #include "demi/runtime/scene/WorldCommandBuffer.h"
 
+#include "demi/runtime/scene/ComponentRegistry.h"
 #include "demi/runtime/scene/RuntimeObjectModel.h"
 #include "demi/runtime/scene/WorldQueries.h"
 
@@ -52,11 +53,12 @@ bool WorldCommandBuffer::addComponent(const World &world, std::string entityId,
   if (pending != nullptr)
     return RuntimeObjectModel::addComponent(*pending, component, values).ok;
   const Entity *entity = findEntity(world, entityId);
-  if (entity == nullptr ||
-      RuntimeObjectModel::hasComponent(*entity, component))
+  if (entity == nullptr)
     return false;
-  Entity probe = *entity;
-  if (!RuntimeObjectModel::addComponent(probe, component, values))
+  const auto *descriptor =
+      scene_loading::findComponentDescriptor(component);
+  if (descriptor == nullptr || descriptor->contains(*entity) ||
+      !scene_loading::validateComponent(*descriptor, values).empty())
     return false;
   commands_.push_back(AddComponent{.id = std::move(entityId),
                                    .component = std::move(component),

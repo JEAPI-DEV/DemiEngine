@@ -8,13 +8,11 @@ namespace demi::runtime::ui {
 namespace {
 
 const UiNode *find(const UiDocument &document, const std::string_view id) {
-  const auto node = std::ranges::find(document.nodes, id, &UiNode::id);
-  return node == document.nodes.end() ? nullptr : &*node;
+  return document.findNode(id);
 }
 
 UiNode *find(UiDocument &document, const std::string_view id) {
-  const auto node = std::ranges::find(document.nodes, id, &UiNode::id);
-  return node == document.nodes.end() ? nullptr : &*node;
+  return document.findNode(id);
 }
 
 bool belongsTo(const UiDocument &document, std::string id,

@@ -24,7 +24,7 @@ std::uint64_t LuaScriptHost::playAudioSource(const std::string &entityId) {
   if (world_ == nullptr || audio_ == nullptr) {
     return 0;
   }
-  Entity *entity = findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   if (entity == nullptr || !entity->hasComponent<AudioSourceComponent>() ||
       entity->component<AudioSourceComponent>()->clip.empty()) {
     return 0;
@@ -69,7 +69,7 @@ bool LuaScriptHost::stopAudioSource(const std::string &entityId) {
   if (world_ == nullptr || audio_ == nullptr) {
     return false;
   }
-  Entity *entity = findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   if (entity == nullptr || !entity->hasComponent<AudioSourceComponent>() ||
       entity->component<AudioSourceComponent>()->handle == 0) {
     return false;
@@ -153,7 +153,7 @@ std::uint64_t LuaScriptHost::playVideoPlayer(const std::string &entityId) {
   if (world_ == nullptr || media_ == nullptr) {
     return 0;
   }
-  Entity *entity = findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   if (entity == nullptr || !entity->hasComponent<VideoPlayerComponent>() ||
       entity->component<VideoPlayerComponent>()->clip.empty()) {
     return 0;

@@ -31,7 +31,7 @@ struct TextLayoutRequest {
   TextOverflow overflow = TextOverflow::Clip;
   std::size_t maxLines = 0;
   TextDirection direction = TextDirection::Auto;
-  std::string locale;
+  std::string_view locale;
   std::string font;
   std::uint64_t fontRevision = 0;
 };
@@ -102,6 +102,9 @@ public:
   explicit TextLayoutCache(std::size_t capacity = 256)
       : capacity_(capacity == 0 ? 1 : capacity) {}
   [[nodiscard]] const TextLayoutResult &layout(const TextLayoutRequest &request);
+  [[nodiscard]] const TextLayoutResult &
+  layout(const TextLayoutRequest &request, const TextMeasure &measure,
+         const TextShape &shape);
   void clear();
   [[nodiscard]] TextLayoutCacheStats stats() const;
 

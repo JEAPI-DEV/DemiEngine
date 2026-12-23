@@ -19,7 +19,7 @@ namespace demi::runtime {
 std::optional<std::string>
 LuaScriptHost::animationState(const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *machine =
       entity == nullptr
           ? nullptr
@@ -29,7 +29,7 @@ LuaScriptHost::animationState(const std::string &entityId) const {
 
 bool LuaScriptHost::playAnimationState(const std::string &entityId,
                                        const std::string &state) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -39,7 +39,7 @@ bool LuaScriptHost::playAnimationState(const std::string &entityId,
 bool LuaScriptHost::setAnimationParameter(const std::string &entityId,
                                           const std::string &parameter,
                                           const float value) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -51,7 +51,7 @@ bool LuaScriptHost::setAnimationParameter(const std::string &entityId,
 
 bool LuaScriptHost::triggerAnimation(const std::string &entityId,
                                      const std::string &trigger) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -63,7 +63,7 @@ bool LuaScriptHost::triggerAnimation(const std::string &entityId,
 
 bool LuaScriptHost::setAnimationSpeed(const std::string &entityId,
                                       const float speed) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -76,7 +76,7 @@ bool LuaScriptHost::setAnimationSpeed(const std::string &entityId,
 float LuaScriptHost::animationNormalizedTime(
     const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *machine =
       entity == nullptr ? nullptr
                         : entity->component<AnimationStateMachineComponent>();
@@ -86,7 +86,7 @@ float LuaScriptHost::animationNormalizedTime(
 std::string LuaScriptHost::animationTransitionFrom(
     const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *machine =
       entity == nullptr
           ? nullptr
@@ -99,7 +99,7 @@ std::string LuaScriptHost::animationTransitionFrom(
 std::string LuaScriptHost::animationTransitionTo(
     const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *machine =
       entity == nullptr
           ? nullptr
@@ -112,7 +112,7 @@ std::string LuaScriptHost::animationTransitionTo(
 float LuaScriptHost::animationTransitionProgress(
     const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *machine =
       entity == nullptr
           ? nullptr
@@ -128,7 +128,7 @@ float LuaScriptHost::animationTransitionProgress(
 bool LuaScriptHost::setAnimationLayerWeight(const std::string &entityId,
                                             const std::string &layer,
                                             const float weight) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -144,7 +144,7 @@ bool LuaScriptHost::setAnimationLayerWeight(const std::string &entityId,
 
 bool LuaScriptHost::setAnimationRootMotion(const std::string &entityId,
                                            const bool enabled) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *machine = entity == nullptr
                       ? nullptr
                       : entity->component<AnimationStateMachineComponent>();
@@ -158,7 +158,7 @@ bool LuaScriptHost::setAnimationBoneSegment(const std::string &entityId,
                                             const std::string &bone,
                                             const Vec3 start, const Vec3 end,
                                             const Vec3 pole) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *player = entity == nullptr
                      ? nullptr
                      : entity->component<AnimationPlayer3DComponent>();
@@ -178,7 +178,7 @@ bool LuaScriptHost::setAnimationBoneSegment(const std::string &entityId,
 }
 
 bool LuaScriptHost::clearAnimationBoneSegments(const std::string &entityId) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *player = entity == nullptr
                      ? nullptr
                      : entity->component<AnimationPlayer3DComponent>();
@@ -194,7 +194,7 @@ bool LuaScriptHost::clearAnimationBoneSegments(const std::string &entityId) {
 bool LuaScriptHost::playSpriteAnimation(const std::string &entityId,
                                         const std::string &clip,
                                         const bool restart) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *animator = entity == nullptr
                        ? nullptr
                        : entity->component<SpriteAnimator2DComponent>();
@@ -211,7 +211,7 @@ bool LuaScriptHost::playSpriteAnimation(const std::string &entityId,
 
 bool LuaScriptHost::setSpriteAnimationPlaying(const std::string &entityId,
                                               const bool playing) {
-  Entity *entity = world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+  Entity *entity = lookupServiceEntity(entityId);
   auto *animator = entity == nullptr
                        ? nullptr
                        : entity->component<SpriteAnimator2DComponent>();
@@ -224,7 +224,7 @@ bool LuaScriptHost::setSpriteAnimationPlaying(const std::string &entityId,
 std::optional<std::string>
 LuaScriptHost::spriteAnimationClip(const std::string &entityId) const {
   const Entity *entity =
-      world_ == nullptr ? nullptr : findEntity(*world_, entityId);
+      lookupServiceEntity(entityId);
   const auto *animator = entity == nullptr
                              ? nullptr
                              : entity->component<SpriteAnimator2DComponent>();

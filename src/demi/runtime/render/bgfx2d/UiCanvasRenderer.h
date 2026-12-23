@@ -13,6 +13,10 @@
 #include <string_view>
 #include <unordered_map>
 
+namespace demi::runtime::ui {
+class TextLayoutCache;
+}
+
 namespace demi::runtime::render {
 
 using UiTextureLookup = std::function<TextureView2D(std::string_view)>;
@@ -36,7 +40,8 @@ public:
                    UiTextureLookup textureLookup = {},
                    const std::unordered_map<std::string, TextureAnimation2D>
                        *animations = nullptr,
-                   float animationTime = 0.0F);
+                   float animationTime = 0.0F,
+                   ui::TextLayoutCache *textLayoutCache = nullptr);
 
   [[nodiscard]] bool draw(const ui::UiDocument &document,
                           std::uint16_t viewportWidth,
@@ -56,6 +61,7 @@ private:
   const std::unordered_map<std::string, TextureAnimation2D> *animations_;
   float animationTime_;
   std::string_view locale_;
+  ui::TextLayoutCache *textLayoutCache_ = nullptr;
 };
 
 } // namespace demi::runtime::render

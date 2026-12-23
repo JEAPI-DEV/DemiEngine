@@ -183,6 +183,24 @@ int main() {
     std::cerr << "Text layout cache was not bounded or deterministic.\n";
     return 1;
   }
+  TextLayoutCache shapedCache(2);
+  int measureCalls = 0;
+  const TextMeasure countingMeasure = [&](const std::string_view value) {
+    ++measureCalls;
+    return static_cast<float>(value.size()) * 8.0F;
+  };
+  const auto &shapedFirst =
+      shapedCache.layout({.text = "cached", .width = 80.0F, .wrap = TextWrap::None},
+                          countingMeasure, {});
+  const int callsAfterFirst = measureCalls;
+  const auto &shapedSecond =
+      shapedCache.layout({.text = "cached", .width = 80.0F, .wrap = TextWrap::None},
+                          countingMeasure, {});
+  if (&shapedFirst != &shapedSecond || shapedCache.stats().hits != 1 ||
+      measureCalls != callsAfterFirst) {
+    std::cerr << "Shaped text layout cache did not reuse its result.\n";
+    return 1;
+  }
   TextLayoutCache revisionCache(4);
   (void)revisionCache.layout(
       {.text = "localized", .width = 40.0F, .locale = "en", .fontRevision = 1});

@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <string_view>
 #include <unordered_map>
-#include <unordered_set>
+#include <vector>
 
 namespace demi::runtime::ui {
 namespace {
@@ -89,80 +91,99 @@ Rect intersectBounds(const Rect first, const Rect second) {
 std::vector<UiAccessibilityNode>
 UiAccessibilityTree::snapshot(const UiDocument &document) {
   UiLayoutEngine{}.ensure(document, document.canvasSize);
-  std::unordered_map<std::string, const UiNode *> nodesById;
-  nodesById.reserve(document.nodes.size());
-  for (const UiNode &node : document.nodes)
-    nodesById.try_emplace(node.id, &node);
+  const std::size_t count = document.nodes.size();
+  std::unordered_map<std::string_view, std::size_t> nodesById;
+  nodesById.reserve(count);
+  for (std::size_t index = 0; index < count; ++index)
+    nodesById.try_emplace(document.nodes[index].id, index);
 
-  const auto isAvailable = [&](const UiNode &node) {
-    std::unordered_set<std::string> visited;
-    const UiNode *current = &node;
-    while (current != nullptr && visited.insert(current->id).second) {
-      if (!current->visible || current->accessibilityHidden)
-        return false;
-      const auto parent = nodesById.find(current->parent);
-      current = parent == nodesById.end() ? nullptr : parent->second;
-    }
-    return current == nullptr;
-  };
-  const auto isDisabled = [&](const UiNode &node) {
-    std::unordered_set<std::string> visited;
-    const UiNode *current = &node;
-    while (current != nullptr && visited.insert(current->id).second) {
-      if (current->disabled)
-        return true;
-      const auto parent = nodesById.find(current->parent);
-      current = parent == nodesById.end() ? nullptr : parent->second;
-    }
-    return false;
+  constexpr std::size_t None = static_cast<std::size_t>(-1);
+  const auto parentIndex = [&](const UiNode &node) -> std::size_t {
+    if (node.parent.empty())
+      return None;
+    const auto parent = nodesById.find(node.parent);
+    return parent == nodesById.end() ? None : parent->second;
   };
 
-  std::unordered_set<std::string> exposedIds;
-  exposedIds.reserve(document.nodes.size());
-  for (const UiNode &node : document.nodes) {
-    const auto canonical = nodesById.find(node.id);
-    if (canonical == nodesById.end() || canonical->second != &node)
+  // Memoized top-down state avoids allocating a visited set for every node.
+  // A node is available when it and every reachable ancestor are visible and
+  // not accessibility-hidden; cycles are unavailable.
+  std::vector<std::uint8_t> availability(count, 0);
+  const auto isAvailable = [&](const auto &self, const std::size_t index) -> bool {
+    std::uint8_t &state = availability[index];
+    if (state == 2)
+      return true;
+    if (state != 0)
+      return false;
+    const UiNode &node = document.nodes[index];
+    if (!node.visible || node.accessibilityHidden) {
+      state = 3;
+      return false;
+    }
+    state = 1;
+    const std::size_t parent = parentIndex(node);
+    const bool result = parent == None ? true : self(self, parent);
+    state = result ? 2 : 3;
+    return result;
+  };
+  std::vector<std::uint8_t> disabled(count, 0);
+  const auto isDisabled = [&](const auto &self, const std::size_t index) -> bool {
+    std::uint8_t &state = disabled[index];
+    if (state == 2)
+      return true;
+    if (state != 0)
+      return false;
+    const UiNode &node = document.nodes[index];
+    if (node.disabled) {
+      state = 2;
+      return true;
+    }
+    state = 1;
+    const std::size_t parent = parentIndex(node);
+    const bool result = parent == None ? false : self(self, parent);
+    state = result ? 2 : 3;
+    return result;
+  };
+
+  std::vector<std::uint8_t> exposed(count, 0);
+  for (std::size_t index = 0; index < count; ++index) {
+    const UiNode &node = document.nodes[index];
+    if (nodesById.find(node.id)->second != index)
       continue;
     const UiAccessibilityRole role = roleFor(node.type);
-    if (isAvailable(node) &&
+    if (isAvailable(isAvailable, index) &&
         isSemanticallyExposed(node, role, labelFor(node, role)))
-      exposedIds.insert(node.id);
+      exposed[index] = 1;
   }
 
-  const auto exposedParent = [&](const UiNode &node) {
-    std::unordered_set<std::string> visited;
-    std::string parentId = node.parent;
-    while (!parentId.empty() && visited.insert(parentId).second) {
-      if (exposedIds.contains(parentId))
-        return parentId;
-      const auto parent = nodesById.find(parentId);
-      if (parent == nodesById.end())
-        break;
-      parentId = parent->second->parent;
+  const auto exposedParent = [&](const UiNode &node) -> std::string {
+    std::size_t steps = 0;
+    std::size_t parent = parentIndex(node);
+    while (parent != None && steps++ < count) {
+      if (exposed[parent] != 0)
+        return document.nodes[parent].id;
+      parent = parentIndex(document.nodes[parent]);
     }
-    return std::string{};
+    return {};
   };
-  const auto clippedBounds = [&](const UiNode &node) {
+  const auto clippedBounds = [&](const UiNode &node) -> Rect {
     Rect bounds = safeBounds(node.resolved);
-    std::unordered_set<std::string> visited;
-    std::string parentId = node.parent;
-    while (!parentId.empty() && visited.insert(parentId).second) {
-      const auto parent = nodesById.find(parentId);
-      if (parent == nodesById.end())
-        break;
-      if (parent->second->type == "scroll")
-        bounds = intersectBounds(bounds, safeBounds(parent->second->resolved));
-      parentId = parent->second->parent;
+    std::size_t steps = 0;
+    std::size_t parent = parentIndex(node);
+    while (parent != None && steps++ < count) {
+      const UiNode &ancestor = document.nodes[parent];
+      if (ancestor.type == "scroll")
+        bounds = intersectBounds(bounds, safeBounds(ancestor.resolved));
+      parent = parentIndex(ancestor);
     }
     return bounds;
   };
 
   std::vector<UiAccessibilityNode> result;
-  result.reserve(exposedIds.size());
-  std::unordered_set<std::string> emittedIds;
-  for (const UiNode &node : document.nodes) {
-    if (!exposedIds.contains(node.id) || !emittedIds.insert(node.id).second)
+  for (std::size_t index = 0; index < count; ++index) {
+    if (exposed[index] == 0)
       continue;
+    const UiNode &node = document.nodes[index];
     const UiAccessibilityRole role = roleFor(node.type);
     const Rect bounds = clippedBounds(node);
     result.push_back({
@@ -178,7 +199,7 @@ UiAccessibilityTree::snapshot(const UiDocument &document) {
         .minimum = node.minimum,
         .maximum = node.maximum,
         .focused = document.focusedId == node.id,
-        .disabled = isDisabled(node),
+        .disabled = isDisabled(isDisabled, index),
         .checked = node.checked,
         .focusable = node.focusable,
         .offscreen = bounds.width <= 0.0F || bounds.height <= 0.0F,

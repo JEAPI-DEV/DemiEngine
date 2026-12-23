@@ -110,9 +110,10 @@ bool uiCaretVisible(const float animationTime) {
 UiCanvasRenderer::UiCanvasRenderer(
     Canvas2D &canvas, FontAtlas2D &font, UiTextureLookup textureLookup,
     const std::unordered_map<std::string, TextureAnimation2D> *animations,
-    const float animationTime)
+    const float animationTime, ui::TextLayoutCache *textLayoutCache)
     : canvas_(canvas), font_(font), textureLookup_(std::move(textureLookup)),
-      animations_(animations), animationTime_(animationTime) {}
+      animations_(animations), animationTime_(animationTime),
+      textLayoutCache_(textLayoutCache) {}
 
 bool UiCanvasRenderer::draw(const ui::UiDocument &document,
                             const std::uint16_t viewportWidth,
@@ -137,11 +138,10 @@ ScissorRect UiCanvasRenderer::clipFor(const ui::UiDocument &document,
                                       const float scaleX,
                                       const float scaleY) const {
   ScissorRect result;
-  std::string parentId = node.parent;
+  std::string_view parentId = node.parent;
   while (!parentId.empty()) {
-    const auto parent =
-        std::ranges::find(document.nodes, parentId, &ui::UiNode::id);
-    if (parent == document.nodes.end())
+    const ui::UiNode *parent = document.findNode(parentId);
+    if (parent == nullptr)
       break;
     if (parent->type == "scroll")
       result =
@@ -296,10 +296,6 @@ bool UiCanvasRenderer::drawNode(const ui::UiNode &node, const float scaleX,
   const bool textInput = node.type == "text_input";
   const bool placeholder =
       textInput && node.text.empty() && node.textEdit.composition.empty();
-  const std::string displayedText =
-      placeholder ? node.placeholder
-      : textInput ? ui::TextEditingEngine::displayText(node.text, node.textEdit)
-                  : node.text;
   Rect2D textRect = rect;
   if (textInput) {
     const auto &pad = node.layout.padding;
@@ -310,121 +306,139 @@ bool UiCanvasRenderer::drawNode(const ui::UiNode &node, const float scaleX,
     if (textRect.width <= 0 || textRect.height <= 0)
       return true;
   }
-  if (textNode && (!displayedText.empty() || (textInput && focused))) {
-    const float authored = node.fontSize > 0.0F ? node.fontSize : 20.0F;
-    const float fontScale = authored * scale / 48.0F;
-    const bool centeredControl = button && !textInput;
-    ui::TextLayoutRequest request{
-        .text = displayedText,
-        .width = textRect.width,
-        .height = textRect.height,
-        .fontSize = authored * scale,
-        .lineSpacing = node.lineSpacing * scale,
-        .wrap = node.textWrap == ui::TextWrapMode::Word ? ui::TextWrap::Word
-                : node.textWrap == ui::TextWrapMode::Grapheme
-                    ? ui::TextWrap::Grapheme
-                    : ui::TextWrap::None,
-        .horizontal = (centeredControl ||
-                       node.textHorizontalAlignment == ui::Alignment::Center)
-                          ? ui::TextHorizontalAlignment::Center
-                      : node.textHorizontalAlignment == ui::Alignment::End
-                          ? ui::TextHorizontalAlignment::End
-                          : ui::TextHorizontalAlignment::Start,
-        .vertical = (centeredControl ||
-                     node.textVerticalAlignment == ui::Alignment::Center)
-                        ? ui::TextVerticalAlignment::Center
-                    : node.textVerticalAlignment == ui::Alignment::End
-                        ? ui::TextVerticalAlignment::End
-                        : ui::TextVerticalAlignment::Start,
-        .overflow = node.textOverflow == ui::TextOverflowMode::Ellipsis
-                        ? ui::TextOverflow::Ellipsis
-                    : node.textOverflow == ui::TextOverflowMode::Visible
-                        ? ui::TextOverflow::Visible
-                        : ui::TextOverflow::Clip,
-        .maxLines = node.maxLines,
-        .locale = std::string(locale_),
-        .font = node.font,
-        .fontRevision = font_.fonts().revision()};
-    const ui::TextLayoutResult layout = ui::TextLayoutEngine{}.layout(
-        request, [&](const std::string_view value) {
-          return font_.measure(value, fontScale, node.font).width;
-        }, [&](const std::string_view value) {
-          return font_.shape(value, fontScale, request.direction,
-                             request.locale, node.font);
-        });
-    const Rect2D textBounds =
-        uiTextBounds(textRect, layout.width, layout.height);
-    Color color = node.textColor.a > 0.0F ? node.textColor : node.color;
-    if (placeholder || node.disabled)
-      color.a *= 0.55F;
-    const ScissorRect textScissor =
-        node.textOverflow == ui::TextOverflowMode::Visible
-            ? scissor
-            : intersect(scissor, toScissor(textBounds));
+  if (textNode) {
+    std::string displayedText;
+    if (placeholder)
+      displayedText = node.placeholder;
+    else if (textInput)
+      displayedText = ui::TextEditingEngine::displayText(node.text, node.textEdit);
+    else
+      displayedText = node.text;
+    if (!displayedText.empty() || (textInput && focused)) {
+      const float authored = node.fontSize > 0.0F ? node.fontSize : 20.0F;
+      const float fontScale = authored * scale / 48.0F;
+      const bool centeredControl = button && !textInput;
+      ui::TextLayoutRequest request{
+          .text = std::move(displayedText),
+          .width = textRect.width,
+          .height = textRect.height,
+          .fontSize = authored * scale,
+          .lineSpacing = node.lineSpacing * scale,
+          .wrap = node.textWrap == ui::TextWrapMode::Word ? ui::TextWrap::Word
+                  : node.textWrap == ui::TextWrapMode::Grapheme
+                      ? ui::TextWrap::Grapheme
+                      : ui::TextWrap::None,
+          .horizontal = (centeredControl ||
+                         node.textHorizontalAlignment == ui::Alignment::Center)
+                            ? ui::TextHorizontalAlignment::Center
+                        : node.textHorizontalAlignment == ui::Alignment::End
+                            ? ui::TextHorizontalAlignment::End
+                            : ui::TextHorizontalAlignment::Start,
+          .vertical = (centeredControl ||
+                       node.textVerticalAlignment == ui::Alignment::Center)
+                          ? ui::TextVerticalAlignment::Center
+                      : node.textVerticalAlignment == ui::Alignment::End
+                          ? ui::TextVerticalAlignment::End
+                          : ui::TextVerticalAlignment::Start,
+          .overflow = node.textOverflow == ui::TextOverflowMode::Ellipsis
+                          ? ui::TextOverflow::Ellipsis
+                      : node.textOverflow == ui::TextOverflowMode::Visible
+                          ? ui::TextOverflow::Visible
+                          : ui::TextOverflow::Clip,
+          .maxLines = node.maxLines,
+          .locale = locale_,
+          .font = node.font,
+          .fontRevision = font_.fonts().revision()};
+      const ui::TextMeasure measure = [&](const std::string_view value) {
+        return font_.measure(value, fontScale, node.font).width;
+      };
+      const ui::TextShape shape = [&](const std::string_view value) {
+        return font_.shape(value, fontScale, request.direction,
+                            request.locale, node.font);
+      };
+      ui::TextLayoutResult temporaryLayout;
+      const ui::TextLayoutResult *layoutOwner = nullptr;
+      if (textLayoutCache_ != nullptr) {
+        layoutOwner = &textLayoutCache_->layout(request, measure, shape);
+      } else {
+        temporaryLayout = ui::TextLayoutEngine{}.layout(request, measure, shape);
+        layoutOwner = &temporaryLayout;
+      }
+      const ui::TextLayoutResult &layout = *layoutOwner;
+      const Rect2D textBounds =
+          uiTextBounds(textRect, layout.width, layout.height);
+      Color color = node.textColor.a > 0.0F ? node.textColor : node.color;
+      if (placeholder || node.disabled)
+        color.a *= 0.55F;
+      const ScissorRect textScissor =
+          node.textOverflow == ui::TextOverflowMode::Visible
+              ? scissor
+              : intersect(scissor, toScissor(textBounds));
 
-    if (textInput && focused) {
-      ui::TextEditRange selected =
-          ui::TextEditingEngine::selection(node.textEdit);
-      std::size_t selectionFirst = selected.first;
-      std::size_t selectionCount = selected.count;
-      if (!node.textEdit.composition.empty()) {
-        selectionFirst += node.textEdit.compositionSelectionStart;
-        selectionCount = node.textEdit.compositionSelectionLength;
-      }
-      for (const ui::Rect &selectionRect :
-           ui::TextLayoutEngine::selectionRects(
-               layout, selectionFirst, selectionCount)) {
-        if (!canvas_.solid({.x = textRect.x + selectionRect.x,
-                            .y = textRect.y + selectionRect.y,
-                            .width = selectionRect.width,
-                            .height = selectionRect.height},
-                           packVertexColorRgba8(
-                               {.r = 0.2F, .g = 0.45F, .b = 0.9F, .a = 0.4F}),
-                           BlendMode::Alpha, textScissor))
-          return false;
-      }
-    }
-    for (const auto &line : layout.lines) {
-      const float baseline = line.shaped.baseline > 0.0F
-                                 ? line.shaped.baseline
-                                 : authored * scale * 0.8F;
-      if (!font_.draw(canvas_, line.shaped, textRect.x + line.x,
-                      textRect.y + line.y + baseline,
-                      packVertexColorRgba8(color), 1.0F, textScissor))
-        return false;
-    }
-    if (textInput && focused) {
-      if (!node.textEdit.composition.empty()) {
-        const ui::TextEditRange selected =
+      if (textInput && focused) {
+        ui::TextEditRange selected =
             ui::TextEditingEngine::selection(node.textEdit);
-        const std::size_t compositionCount =
-            ui::TextLayoutEngine::graphemeCount(node.textEdit.composition);
-        for (const ui::Rect &compositionRect :
+        std::size_t selectionFirst = selected.first;
+        std::size_t selectionCount = selected.count;
+        if (!node.textEdit.composition.empty()) {
+          selectionFirst += node.textEdit.compositionSelectionStart;
+          selectionCount = node.textEdit.compositionSelectionLength;
+        }
+        for (const ui::Rect &selectionRect :
              ui::TextLayoutEngine::selectionRects(
-                 layout, selected.first, compositionCount)) {
-          if (!canvas_.solid(
-                  {.x = textRect.x + compositionRect.x,
-                   .y = textRect.y + compositionRect.y +
-                        compositionRect.height - std::max(scale, 1.0F),
-                   .width = std::max(compositionRect.width, 1.0F),
-                   .height = std::max(scale, 1.0F)},
-                  packVertexColorRgba8(color), BlendMode::Alpha, textScissor))
+                 layout, selectionFirst, selectionCount)) {
+          if (!canvas_.solid({.x = textRect.x + selectionRect.x,
+                              .y = textRect.y + selectionRect.y,
+                              .width = selectionRect.width,
+                              .height = selectionRect.height},
+                             packVertexColorRgba8(
+                                 {.r = 0.2F, .g = 0.45F, .b = 0.9F, .a = 0.4F}),
+                             BlendMode::Alpha, textScissor))
             return false;
         }
       }
-      const std::size_t caret =
-          ui::TextEditingEngine::displayCaret(node.text, node.textEdit);
-      const auto caretGeometry = std::ranges::find(
-          layout.carets, caret, &ui::TextLayoutResult::Caret::grapheme);
-      if (caretGeometry != layout.carets.end() &&
-          uiCaretVisible(animationTime_) &&
-          !canvas_.solid({.x = textRect.x + caretGeometry->x,
-                          .y = textRect.y + caretGeometry->y,
-                          .width = std::max(scale, 1.0F),
-                          .height = caretGeometry->height},
-                         packVertexColorRgba8(color), BlendMode::Alpha,
-                         textScissor))
-        return false;
+      for (const auto &line : layout.lines) {
+        const float baseline = line.shaped.baseline > 0.0F
+                                   ? line.shaped.baseline
+                                   : authored * scale * 0.8F;
+        if (!font_.draw(canvas_, line.shaped, textRect.x + line.x,
+                        textRect.y + line.y + baseline,
+                        packVertexColorRgba8(color), 1.0F, textScissor))
+          return false;
+      }
+      if (textInput && focused) {
+        if (!node.textEdit.composition.empty()) {
+          const ui::TextEditRange selected =
+              ui::TextEditingEngine::selection(node.textEdit);
+          const std::size_t compositionCount =
+              ui::TextLayoutEngine::graphemeCount(node.textEdit.composition);
+          for (const ui::Rect &compositionRect :
+               ui::TextLayoutEngine::selectionRects(
+                   layout, selected.first, compositionCount)) {
+            if (!canvas_.solid(
+                    {.x = textRect.x + compositionRect.x,
+                     .y = textRect.y + compositionRect.y +
+                          compositionRect.height - std::max(scale, 1.0F),
+                     .width = std::max(compositionRect.width, 1.0F),
+                     .height = std::max(scale, 1.0F)},
+                    packVertexColorRgba8(color), BlendMode::Alpha, textScissor))
+              return false;
+          }
+        }
+        const std::size_t caret =
+            ui::TextEditingEngine::displayCaret(node.text, node.textEdit);
+        const auto caretGeometry = std::ranges::find(
+            layout.carets, caret, &ui::TextLayoutResult::Caret::grapheme);
+        if (caretGeometry != layout.carets.end() &&
+            uiCaretVisible(animationTime_) &&
+            !canvas_.solid({.x = textRect.x + caretGeometry->x,
+                            .y = textRect.y + caretGeometry->y,
+                            .width = std::max(scale, 1.0F),
+                            .height = caretGeometry->height},
+                           packVertexColorRgba8(color), BlendMode::Alpha,
+                           textScissor))
+          return false;
+      }
     }
   }
   return true;

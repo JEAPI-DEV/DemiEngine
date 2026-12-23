@@ -441,8 +441,9 @@ RuntimeAssetService::resolveRoot(const std::string_view root,
   // collecting resource references. Loading only the terrain owner misses the
   // prefab's materials and reduced model tiers, which are not palette assets.
   RuntimePrefabService prefabs;
-  prefabs.configure(project_.projectDirectory);
-  auto world = loadScene(project_, std::string(root), error, &prefabs);
+  prefabs.configure(project_.projectDirectory, registry_);
+  auto world =
+      loadScene(project_, std::string(root), error, &prefabs, registry_);
   if (!world) {
     report(diagnostics, "ASSET_GROUP_SCENE_LOAD_FAILED", std::move(error),
            std::string(root));
@@ -480,7 +481,7 @@ RuntimeAssetService::sceneReferences(const World &world,
     return references;
   }
   RuntimePrefabService prefabs;
-  prefabs.configure(project_.projectDirectory);
+  prefabs.configure(project_.projectDirectory, registry_);
   for (const auto &prefab : prototypes) {
     const auto prepared =
         prefabs.prepareInstance(prefab, {.id = "__asset_prototype"});

@@ -425,8 +425,17 @@ int runProject(const RuntimeOptions &options) {
     traceFailed = true;
     return false;
   };
+  AssetRegistry assetRegistry;
+  {
+    ProfileScope scope("Asset.registry_load");
+    const std::filesystem::path projectDirectory =
+        std::filesystem::is_directory(options.projectPath)
+            ? options.projectPath
+            : options.projectPath.parent_path();
+    assetRegistry = loadAssetRegistry(projectDirectory);
+  }
   std::optional<LoadedProject> loadedProject =
-      loadProject(options.projectPath, error);
+      loadProject(options.projectPath, error, &assetRegistry);
   if (!loadedProject.has_value()) {
     std::cerr << "Runtime load failed: " << error << '\n';
     return 1;
@@ -439,11 +448,6 @@ int runProject(const RuntimeOptions &options) {
     RuntimeProfiler::setEnabled(true);
   }
 
-  AssetRegistry assetRegistry;
-  {
-    ProfileScope scope("Asset.registry_load");
-    assetRegistry = loadAssetRegistry(loaded.project.projectDirectory);
-  }
 #if DEMI_ENABLE_GRAPHICS_RUNTIME
   const bool hasAuthoredShaders =
       std::ranges::any_of(assetRegistry.assets, [](const AssetManifest &asset) {
@@ -530,7 +534,7 @@ int runProject(const RuntimeOptions &options) {
   // rather than two.
   RegionalTerrainSystem regionStreaming;
   RuntimePrefabService prefabService;
-  prefabService.configure(loaded.project.projectDirectory);
+  prefabService.configure(loaded.project.projectDirectory, &assetRegistry);
   {
     std::string scatterError;
     const auto resolution =

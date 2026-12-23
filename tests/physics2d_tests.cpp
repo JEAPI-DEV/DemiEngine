@@ -912,5 +912,27 @@ int main() {
     return 1;
   }
 
+  // Static colliders never move under simulation and must not pay for
+  // interpolation entries; moving bodies still receive them.
+  World staticPoseWorld;
+  Entity staticWall;
+  staticWall.id = "static_wall";
+  staticWall.setComponent(Transform2DComponent{});
+  staticWall.setComponent(BoxCollider2DComponent{.size = {1.0F, 1.0F}});
+  staticPoseWorld.entities.push_back(std::move(staticWall));
+  Entity dynamicMover;
+  dynamicMover.id = "dynamic_mover";
+  dynamicMover.setComponent(Transform2DComponent{});
+  dynamicMover.setComponent(Rigidbody2DComponent{
+      .bodyType = "dynamic", .velocity = {1.0F, 0.0F}, .gravityScale = 0.0F});
+  staticPoseWorld.entities.push_back(std::move(dynamicMover));
+  stepPhysics2D(staticPoseWorld, static_cast<float>(fixedStep),
+                PhysicsSettings2D{.gravity = {0.0F, 0.0F}});
+  if (staticPoseWorld.physicsPresentationPoses2D.contains("static_wall") ||
+      !staticPoseWorld.physicsPresentationPoses2D.contains("dynamic_mover")) {
+    std::cerr << "Static bodies changed presentation pose ownership.\n";
+    return 1;
+  }
+
   return 0;
 }

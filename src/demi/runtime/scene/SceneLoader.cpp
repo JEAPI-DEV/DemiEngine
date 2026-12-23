@@ -171,10 +171,15 @@ buildSceneWorld(const ProjectData &project, const std::string &sceneId,
           world.entities,
           [](const Entity &entity) {
             return entity.hasComponent<ModelCollider3DComponent>();
-          }) &&
-      !resolveColliderAssets3D(
-          world, loadAssetRegistry(project.projectDirectory), error))
-    return std::nullopt;
+          })) {
+    std::optional<AssetRegistry> ownedRegistry;
+    if (registry == nullptr) {
+      ownedRegistry.emplace(loadAssetRegistry(project.projectDirectory));
+      registry = &*ownedRegistry;
+    }
+    if (!resolveColliderAssets3D(world, *registry, error))
+      return std::nullopt;
+  }
 
   return world;
 }
@@ -182,7 +187,8 @@ buildSceneWorld(const ProjectData &project, const std::string &sceneId,
 } // namespace
 
 std::optional<LoadedProject>
-loadProject(const std::filesystem::path &projectPath, std::string &error) {
+loadProject(const std::filesystem::path &projectPath, std::string &error,
+            const AssetRegistry *registry) {
   if (!validateLoadPath(projectPath, "Project", error)) {
     return std::nullopt;
   }
@@ -204,16 +210,20 @@ loadProject(const std::filesystem::path &projectPath, std::string &error) {
     return std::nullopt;
   }
 
-  std::optional<World> world = loadScene(*project, project->mainScene, error);
+  std::optional<AssetRegistry> ownedRegistry;
+  if (registry == nullptr) {
+    ownedRegistry.emplace(loadAssetRegistry(project->projectDirectory));
+    registry = &*ownedRegistry;
+  }
+  std::optional<World> world =
+      loadScene(*project, project->mainScene, error, nullptr, registry);
   if (!world.has_value()) {
     return std::nullopt;
   }
 
-  const AssetRegistry assetRegistry =
-      loadAssetRegistry(project->projectDirectory);
   if (!project->networkContract.empty()) {
     const NetworkContractLoadResult contract =
-        loadNetworkContract(assetRegistry, project->networkContract);
+        loadNetworkContract(*registry, project->networkContract);
     if (!contract.contract.has_value()) {
       error = contract.diagnostics.empty()
                   ? "Network contract could not be loaded."
@@ -227,7 +237,8 @@ loadProject(const std::filesystem::path &projectPath, std::string &error) {
 
 std::optional<World> loadScene(const ProjectData &project,
                                const std::string &sceneId, std::string &error,
-                               RuntimePrefabService *prefabs) {
+                               RuntimePrefabService *prefabs,
+                               const AssetRegistry *registry) {
   const SceneEntry *scene = findSceneEntry(project, sceneId);
   if (scene == nullptr) {
     error = "No scene registered with id: " + sceneId;
@@ -246,9 +257,13 @@ std::optional<World> loadScene(const ProjectData &project,
     return std::nullopt;
   }
 
-  const AssetRegistry registry = loadAssetRegistry(project.projectDirectory);
+  std::optional<AssetRegistry> ownedRegistry;
+  if (registry == nullptr) {
+    ownedRegistry.emplace(loadAssetRegistry(project.projectDirectory));
+    registry = &*ownedRegistry;
+  }
   return buildSceneWorld(project, sceneId, scenePath, *sceneJson, error, true,
-                         prefabs, &registry);
+                         prefabs, registry);
 }
 
 std::optional<World> loadSceneDocument(const ProjectData &project,
@@ -256,7 +271,8 @@ std::optional<World> loadSceneDocument(const ProjectData &project,
                                        const nlohmann::json &document,
                                        std::string &error,
                                        bool compileFractures,
-                                       RuntimePrefabService *prefabs) {
+                                       RuntimePrefabService *prefabs,
+                                       const AssetRegistry *registry) {
   const SceneEntry *scene = findSceneEntry(project, sceneId);
   if (scene == nullptr) {
     error = "No scene registered with id: " + sceneId;
@@ -265,9 +281,13 @@ std::optional<World> loadSceneDocument(const ProjectData &project,
 
   const std::filesystem::path scenePath =
       project.projectDirectory / scene->path;
-  const AssetRegistry registry = loadAssetRegistry(project.projectDirectory);
+  std::optional<AssetRegistry> ownedRegistry;
+  if (registry == nullptr) {
+    ownedRegistry.emplace(loadAssetRegistry(project.projectDirectory));
+    registry = &*ownedRegistry;
+  }
   return buildSceneWorld(project, sceneId, scenePath, document, error,
-                         compileFractures, prefabs, &registry);
+                         compileFractures, prefabs, registry);
 }
 
 } // namespace demi::runtime

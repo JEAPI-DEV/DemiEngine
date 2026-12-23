@@ -9,8 +9,10 @@
 #include "demi/runtime/scene/composition/PrefabResolver.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 
@@ -47,6 +49,24 @@ assetManifestInventory(const std::filesystem::path &projectDirectory) {
 // Dependency discovery needs stable-ID resolution, not another validation of
 // every installed package payload. Index manifest IDs without opening sources;
 // parse full manifests only for resources reachable from this template.
+// Parsed IDs are cached by file revision so repeated prefab lookups only stat
+// unchanged manifests instead of re-parsing the whole asset tree.
+struct CachedManifestId {
+  std::uintmax_t size = 0;
+  std::filesystem::file_time_type modified{};
+  std::string id;
+};
+
+struct ManifestIdCache {
+  std::mutex mutex;
+  std::map<std::filesystem::path, CachedManifestId> entries;
+};
+
+ManifestIdCache &manifestIdCache() {
+  static ManifestIdCache cache;
+  return cache;
+}
+
 class AssetManifestIndex {
 public:
   struct Source {
@@ -90,13 +110,41 @@ public:
 private:
   void add(const std::filesystem::path &path,
            const std::filesystem::path &packageManifest) {
-    std::ifstream input(path);
-    const auto document = Json::parse(input, nullptr, false);
-    if (document.is_object()) {
-      const auto id = document.find("id");
-      if (id != document.end() && id->is_string()) {
-        sources_[id->get<std::string>()].push_back({path, packageManifest});
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) {
+      return;
+    }
+    const auto modified = std::filesystem::last_write_time(path, error);
+    if (error) {
+      return;
+    }
+    auto &cache = manifestIdCache();
+    std::string id;
+    bool cached = false;
+    {
+      std::scoped_lock lock(cache.mutex);
+      const auto found = cache.entries.find(path);
+      if (found != cache.entries.end() && found->second.size == size &&
+          found->second.modified == modified) {
+        id = found->second.id;
+        cached = true;
       }
+    }
+    if (!cached) {
+      std::ifstream input(path);
+      const auto document = Json::parse(input, nullptr, false);
+      if (document.is_object()) {
+        const auto found = document.find("id");
+        if (found != document.end() && found->is_string()) {
+          id = found->get<std::string>();
+        }
+      }
+      std::scoped_lock lock(cache.mutex);
+      cache.entries[path] = {size, modified, id};
+    }
+    if (!id.empty()) {
+      sources_[id].push_back({path, packageManifest});
     }
   }
 
@@ -283,6 +331,10 @@ void PrefabTemplateCache::store(
     const std::string &prefab, const Json &overrides, const Json &document,
     const std::optional<PrefabTemplateDependencies> &beforePreparation,
     composition::PrefabResolutionContext *resolution) {
+  if (!beforePreparation) {
+    ++bypasses_;
+    return;
+  }
   const auto afterPreparation = dependencies(prefab, overrides, resolution);
   if (!beforePreparation || !afterPreparation ||
       *beforePreparation != *afterPreparation) {
