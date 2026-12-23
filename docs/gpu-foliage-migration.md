@@ -579,12 +579,19 @@ Acceptance:
 5. Shared systems are fixed at the shared boundary (e.g. all UI node lookups,
    all asset registry loads, all entity service lookups), not per call site.
 
-## 6. Known uncertainties
+## 6. Known uncertainties and corrected findings
 
-- bgfx public API lacks draw-indirect; Stage 3 must either use compute-written
-  instance buffers with fixed draw counts and degenerate culling, or introduce
-  a thin backend extension. This decision needs a focused prototype before
-  Stage 3 is finalized.
+- **Corrected:** the pinned bgfx DOES expose compute shaders, storage buffers,
+  indexed/non-indexed indirect draw and indirect draw count. Exact public API:
+  `bgfx::createProgram(ShaderHandle _csh, bool)`,
+  `bgfx::createIndirectBuffer`, `bgfx::submit(ViewId, ProgramHandle,
+  IndirectBufferHandle, start, num, ...)` and the indirect-count overload with
+  an `IndexBufferHandle`, plus `BGFX_BUFFER_COMPUTE_READ/WRITE/READ_WRITE`
+  and `BGFX_BUFFER_DRAW_INDIRECT`. The 32-byte command layout is written by
+  `bgfx_compute.sh`'s `drawIndexedIndirect`. So Stage 3 does not require
+  modifying the bgfx dependency. Caveats: `BGFX_CAPS_DRAW_INDIRECT` requires
+  Vulkan `multiDrawIndirect` + `drawIndirectFirstInstance`; the Noop backend
+  advertises caps but executes nothing; there is no buffer readback API.
 - The water-enabled foliage/opaque-plan fallback (Stage 1.5) is not yet
   root-caused.
 - Software Vulkan numbers are not hardware evidence; compare RTX and Radeon
@@ -592,6 +599,9 @@ Acceptance:
 - The reference video is 640×360/30 fps; its runtime resolution, hardware and
   frame rate cannot be established from the video alone. Our performance
   claims come only from our recorded captures.
+- Four parallel explore reports were received (Stages 2/3, 5, 6 and 7). Their
+  concrete file/function designs are summarized in the corresponding stage
+  sections; Stage 2 is now unblocked with no bgfx source modification needed.
 
 ## 7. Status log
 
@@ -600,10 +610,11 @@ Acceptance:
   model/foliage crossfades, on-demand foliage tile residency/free-list/LRU,
   16³ aggregates, 22.91 GiB admission budget, moving-camera 2560×1440 profiler,
   HTML subsystem map. 25 affected tests pass.
-- 2026-12-23 — Explore reports returned for Stage 5 (world tiles/paging),
-  Stage 6 (animated LOD/wind/coverage) and Stage 7 (voxel GI/SSILVB); their
-  designs are captured in the stage sections above. Stage 5A `FoliageTileAsset`
-  codec implemented and tested.
+- 2026-12-23 — All four parallel explore reports returned: Stage 2/3 GPU
+  culling/indirect backend seams, Stage 5 world tiles/paging, Stage 6
+  animated LOD/wind/coverage and Stage 7 voxel GI/SSILVB. Designs are captured
+  in the stage sections above. Stage 5A `FoliageTileAsset` codec implemented and
+  tested.
 - 2026-12-23 — Stage 1 shadow-extraction-reuse implemented and verified
   (`ShadowCasterCache3D`, reusable foliage selection preparation, parity tests).
   Committed with this document; 30 affected + 4 smoke tests pass.
