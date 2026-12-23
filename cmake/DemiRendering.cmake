@@ -470,6 +470,39 @@ foreach(variant glsl essl spv)
   endforeach()
 endforeach()
 
+# GPU instance compute passes: clear counter, cull/compact source records into
+# visible instance data plus an indirect draw command, and build an indirect
+# command from a device-resident count.
+foreach(compute_program cs_demi_instance_clear cs_demi_instance_cull
+    cs_demi_instance_indirect)
+  foreach(compute_variant glsl essl spv)
+    if(compute_variant STREQUAL "glsl")
+      set(compute_profile 430)
+      set(compute_platform linux)
+    elseif(compute_variant STREQUAL "essl")
+      set(compute_profile 310_es)
+      set(compute_platform android)
+    else()
+      set(compute_profile spirv)
+      set(compute_platform linux)
+    endif()
+    set(compute_symbol "${compute_program}_${compute_variant}")
+    set(compute_header "${DEMI_BGFX_BUILTIN_SHADER_DIR}/${compute_symbol}.h")
+    add_custom_command(OUTPUT "${compute_header}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${DEMI_BGFX_BUILTIN_SHADER_DIR}"
+      COMMAND "${DEMI_SHADERC_EXECUTABLE}"
+        -f "${DEMI_BGFX_SHADER_SOURCE_DIR}/${compute_program}.sc"
+        -o "${compute_header}" --type compute
+        --platform ${compute_platform} -p ${compute_profile}
+        -i "${DEMI_BGFX_SHADER_INCLUDE_DIR}"
+        --bin2c ${compute_symbol}
+      DEPENDS ${DEMI_SHADERC_DEPENDENCY}
+        "${DEMI_BGFX_SHADER_SOURCE_DIR}/${compute_program}.sc"
+      VERBATIM)
+    list(APPEND DEMI_BGFX_BUILTIN_SHADER_HEADERS "${compute_header}")
+  endforeach()
+endforeach()
+
 # The fog program consumes geometry/discovery data and shades screen pixels on the GPU.
 foreach(variant IN ITEMS glsl essl spv)
   if(variant STREQUAL "glsl")

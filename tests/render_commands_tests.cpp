@@ -4,6 +4,13 @@
 #include "demi/runtime/render/backend/GpuResources.h"
 #include "demi/runtime/render/backend/QuadBatch.h"
 #include "demi/runtime/render/backend/RenderCommands.h"
+#include "demi/runtime/render/bgfx3d/DirectionalShadow3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageBrickAtlas3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageBrickBindings3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVoxelBrick3D.h"
+#include "demi/runtime/render/bgfx3d/FoliageVoxelVolume3D.h"
+#include "demi/runtime/render/bgfx3d/MeshPbrBindings3D.h"
+#include "demi/runtime/render/bgfx3d/SceneLightBuffer3D.h"
 
 #include <array>
 #ifdef NDEBUG
@@ -175,6 +182,32 @@ void testDrawBindingResolution() {
   assert(bindings.textures().empty());
 }
 
+class RecordingCommands final : public RenderCommands {
+public:
+  int dispatches = 0;
+  int gpuDraws = 0;
+
+  bool configureView2D(const View2DConfig &, std::string &) override {
+    return true;
+  }
+  bool configureView3D(const View3DConfig &, std::string &) override {
+    return true;
+  }
+  bool submit(const TransientDraw &, std::string &) override { return false; }
+  bool submit(const BufferedDraw &, std::string &) override { return false; }
+  bool submit(const InstancedBufferedDraw &, std::string &) override {
+    return false;
+  }
+  bool submit(const GpuInstancedDraw &, std::string &) override {
+    ++gpuDraws;
+    return true;
+  }
+  bool dispatch(const ComputeDispatch &, std::string &) override {
+    ++dispatches;
+    return true;
+  }
+};
+
 VertexLayout quadLayout() {
   return VertexLayout{.attributes = {
                           {.semantic = VertexSemantic::Position,
@@ -276,6 +309,402 @@ int main() {
                               error);
   assert(vertexBuffer);
   assert(indexBuffer);
+
+  {
+    // Default virtual compute/GPU-instanced methods keep existing mocks valid
+    // and fail explicitly when the backend cannot execute them.
+    InstanceBatchCapture mock;
+    RenderCommands &mockCommands = mock;
+    ComputeDispatch unboundCompute;
+    GpuInstancedDraw unboundDraw;
+    assert(!mockCommands.dispatch(unboundCompute, error));
+    assert(!mockCommands.submit(unboundDraw, error));
+  }
+
+  {
+    const auto computeProgram = resources->createBuiltinComputeProgram(
+        BuiltinComputeProgram::InstanceClear, error);
+    assert(computeProgram);
+    const std::array<std::byte, 16> computeInputData{};
+    const auto computeInput = resources->createGpuBuffer(
+        {.data = computeInputData,
+         .byteSize = 16,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeRead,
+         .debugName = "dispatch read"},
+        error);
+    const auto computeOutput = resources->createGpuBuffer(
+        {.byteSize = 32,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite,
+         .debugName = "dispatch write"},
+        error);
+    const auto computeReadWrite = resources->createGpuBuffer(
+        {.byteSize = 32,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeRead |
+                  GpuBufferUsage::computeWrite,
+         .debugName = "dispatch read-write"},
+        error);
+    const auto indexOnly = resources->createGpuBuffer(
+        {.byteSize = 8,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::computeWrite,
+         .debugName = "dispatch index"},
+        error);
+    assert(computeInput && computeOutput && computeReadWrite && indexOnly);
+
+    const std::array<float, 4> dispatchValue{1, 2, 3, 4};
+    const std::array<DrawUniformValue, 1> dispatchUniforms{{
+        {.handle = tint, .values = dispatchValue},
+    }};
+    const std::array<ComputeBufferBinding, 2> readWriteBindings{{
+        {.stage = 0, .buffer = computeInput, .access = ComputeAccess::Read},
+        {.stage = 1, .buffer = computeOutput, .access = ComputeAccess::Write},
+    }};
+    ComputeDispatch validDispatch{
+        .viewId = 1,
+        .program = computeProgram,
+        .groupCountX = 1,
+        .groupCountY = 1,
+        .groupCountZ = 1,
+        .uniforms = dispatchUniforms,
+        .buffers = readWriteBindings,
+    };
+    assert(commands->dispatch(validDispatch, error));
+
+    auto invalid = validDispatch;
+    invalid.program = program; // graphics program
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("compute program") != std::string::npos);
+
+    invalid = validDispatch;
+    invalid.viewId = bgfx::getCaps()->limits.maxViews;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("view id") != std::string::npos);
+
+    invalid = validDispatch;
+    invalid.groupCountX = 0;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("nonzero") != std::string::npos);
+    invalid = validDispatch;
+    invalid.groupCountY = 0;
+    assert(!commands->dispatch(invalid, error));
+    invalid = validDispatch;
+    invalid.groupCountZ = 0;
+    assert(!commands->dispatch(invalid, error));
+
+    invalid = validDispatch;
+    const std::array<DrawUniformValue, 1> invalidUniforms{{
+        {.handle = UniformHandle{}, .values = dispatchValue},
+    }};
+    invalid.uniforms = invalidUniforms;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("invalid uniform") != std::string::npos);
+
+    invalid = validDispatch;
+    const std::array<ComputeBufferBinding, 1> staleBinding{{
+        {.stage = 0, .buffer = GpuBufferHandle{}, .access = ComputeAccess::Read},
+    }};
+    invalid.buffers = staleBinding;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("stale GPU buffer") != std::string::npos);
+
+    invalid = validDispatch;
+    const std::array<ComputeBufferBinding, 1> readOnWrite{{
+        {.stage = 0, .buffer = computeOutput, .access = ComputeAccess::Read},
+    }};
+    invalid.buffers = readOnWrite;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("usage") != std::string::npos);
+
+    invalid = validDispatch;
+    const std::array<ComputeBufferBinding, 1> writeOnRead{{
+        {.stage = 0, .buffer = computeInput, .access = ComputeAccess::Write},
+    }};
+    invalid.buffers = writeOnRead;
+    assert(!commands->dispatch(invalid, error));
+
+    invalid = validDispatch;
+    const std::array<ComputeBufferBinding, 1> readWriteOnRead{{
+        {.stage = 0, .buffer = computeInput, .access = ComputeAccess::ReadWrite},
+    }};
+    invalid.buffers = readWriteOnRead;
+    assert(!commands->dispatch(invalid, error));
+
+    const std::array<ComputeBufferBinding, 1> readWriteBinding{{
+        {.stage = 0,
+         .buffer = computeReadWrite,
+         .access = ComputeAccess::ReadWrite},
+    }};
+    invalid = validDispatch;
+    invalid.buffers = readWriteBinding;
+    assert(commands->dispatch(invalid, error));
+
+    invalid = validDispatch;
+    const std::array<ComputeBufferBinding, 2> duplicateStages{{
+        {.stage = 0, .buffer = computeInput, .access = ComputeAccess::Read},
+        {.stage = 0, .buffer = computeReadWrite, .access = ComputeAccess::Read},
+    }};
+    invalid.buffers = duplicateStages;
+    assert(!commands->dispatch(invalid, error));
+    assert(error.find("same stage") != std::string::npos);
+
+    const auto bindingLimit = bgfx::getCaps()->limits.maxComputeBindings;
+    if (bindingLimit <= 255) {
+      invalid = validDispatch;
+      const std::array<ComputeBufferBinding, 1> outOfRange{{
+          {.stage = static_cast<std::uint8_t>(bindingLimit),
+           .buffer = computeInput,
+           .access = ComputeAccess::Read},
+      }};
+      invalid.buffers = outOfRange;
+      assert(!commands->dispatch(invalid, error));
+      assert(error.find("stage") != std::string::npos);
+    }
+
+    invalid = validDispatch;
+    invalid.buffers = {};
+    assert(commands->dispatch(invalid, error));
+
+    assert(resources->destroy(computeProgram));
+    validDispatch.program = computeProgram;
+    assert(!commands->dispatch(validDispatch, error));
+    assert(error.find("stale program") != std::string::npos);
+
+    assert(resources->destroyGpuBuffer(computeInput));
+    assert(resources->destroyGpuBuffer(computeOutput));
+    assert(resources->destroyGpuBuffer(computeReadWrite));
+    assert(resources->destroyGpuBuffer(indexOnly));
+  }
+
+  {
+    const auto computeProgram = resources->createBuiltinComputeProgram(
+        BuiltinComputeProgram::InstanceClear, error);
+    assert(computeProgram);
+
+    std::array<std::array<float, 16>, 2> gpuTransforms{};
+    gpuTransforms[0] = {1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F,
+                         0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F, 1.0F};
+    gpuTransforms[1] = gpuTransforms[0];
+    gpuTransforms[1][12] = 2.0F;
+    const auto instanceBytes =
+        std::as_bytes(std::span<const std::array<float, 16>>(gpuTransforms));
+    const auto gpuInstances = resources->createGpuBuffer(
+        {.data = instanceBytes,
+         .byteSize = static_cast<std::uint32_t>(instanceBytes.size()),
+         .elementStride = 64,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::cpuUpdate,
+         .debugName = "GPU instance records"},
+        error);
+    const auto indirectCommands = resources->createGpuBuffer(
+        {.byteSize = 32,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::indirect | GpuBufferUsage::computeWrite,
+         .debugName = "GPU indirect commands"},
+        error);
+    const auto indirectCount = resources->createGpuBuffer(
+        {.byteSize = 4,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::indirect |
+                  GpuBufferUsage::computeWrite,
+         .debugName = "GPU indirect count"},
+        error);
+    const auto indexGpuBuffer = resources->createGpuBuffer(
+        {.byteSize = 8,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::computeWrite,
+         .debugName = "GPU index records"},
+        error);
+    assert(gpuInstances && indirectCommands && indirectCount &&
+           indexGpuBuffer);
+
+    const GpuInstancedDraw gpuDraw{
+        .viewId = 1,
+        .vertices = {.handle = vertexBuffer, .count = 4},
+        .indices = {.handle = indexBuffer, .count = 6},
+        .program = program,
+        .texture = texture,
+        .sampler = sampler,
+        .state = {.blend = BlendMode::Alpha},
+        .instances = {.buffer = gpuInstances,
+                       .first = 0,
+                       .count = 2,
+                       .stride = 64},
+    };
+    assert(commands->submit(gpuDraw, error));
+
+    auto indirectDraw = gpuDraw;
+    indirectDraw.indirect = {.commands = indirectCommands,
+                               .first = 0,
+                               .count = 1};
+    assert(commands->submit(indirectDraw, error));
+
+    auto countDraw = gpuDraw;
+    countDraw.indirect = {.commands = indirectCommands,
+                            .first = 0,
+                            .count = 1,
+                            .countBuffer = indirectCount,
+                            .countIndex = 0,
+                            .maxCount = 1};
+    assert(commands->submit(countDraw, error));
+
+    auto invalid = gpuDraw;
+    invalid.program = computeProgram;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("compute program") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.vertices.handle = {};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("non-vertex") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indices.handle = {};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("non-index") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.instances.stride = 0;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("stride") != std::string::npos);
+    invalid.instances.stride = 20;
+    assert(!commands->submit(invalid, error));
+    invalid.instances.stride = 48;
+    assert(!commands->submit(invalid, error));
+
+    invalid = gpuDraw;
+    invalid.instances.count = 0;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("at least one instance") != std::string::npos);
+    invalid.instances.count = 3;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("exceeds") != std::string::npos);
+    invalid.instances.count = 2;
+    invalid.instances.first = 1;
+    assert(!commands->submit(invalid, error));
+
+    invalid = gpuDraw;
+    invalid.instances.buffer = indexGpuBuffer;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("non-vertex") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.instances.buffer = GpuBufferHandle{};
+    assert(!commands->submit(invalid, error));
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = gpuInstances, .first = 0, .count = 1};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("non-indirect") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = indirectCommands,
+                         .first = 0,
+                         .count = 0};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("exceeds") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = indirectCommands,
+                         .first = 1,
+                         .count = 1};
+    assert(!commands->submit(invalid, error));
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = indirectCommands,
+                         .first = 0,
+                         .count = 1,
+                         .countBuffer = gpuInstances};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("count") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = indirectCommands,
+                         .first = 0,
+                         .count = 1,
+                         .countBuffer = indirectCount,
+                         .countIndex = 1};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("count index") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = indirectCommands,
+                         .first = 0,
+                         .count = 1,
+                         .countBuffer = indirectCount,
+                         .countIndex = 0,
+                         .maxCount = 2};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("maximum count") != std::string::npos);
+
+    invalid = gpuDraw;
+    invalid.indirect = {.commands = GpuBufferHandle{},
+                         .first = 0,
+                         .count = 1,
+                         .countBuffer = indirectCount};
+    assert(!commands->submit(invalid, error));
+    assert(error.find("requires an indirect command buffer") !=
+           std::string::npos);
+
+    invalid = gpuDraw;
+    const std::array<DrawUniformValue, 1> invalidDrawUniforms{{
+        {.handle = UniformHandle{}, .values = tintValue},
+    }};
+    invalid.uniforms = invalidDrawUniforms;
+    assert(!commands->submit(invalid, error));
+    assert(error.find("invalid uniform") != std::string::npos);
+
+    assert(resources->destroyGpuBuffer(gpuInstances));
+    assert(!commands->submit(gpuDraw, error));
+    assert(error.find("stale") != std::string::npos);
+
+    assert(resources->destroy(computeProgram));
+    assert(resources->destroyGpuBuffer(indirectCommands));
+    assert(resources->destroyGpuBuffer(indirectCount));
+    assert(resources->destroyGpuBuffer(indexGpuBuffer));
+  }
+
+  {
+    // The decorator chain must forward compute dispatches and GPU-instanced
+    // draws rather than falling back to the base defaults.
+    RecordingCommands recorder;
+    ComputeDispatch dispatch;
+    GpuInstancedDraw gpuDraw;
+
+    SceneLightBuffer3D lightBindings(*resources, recorder);
+    assert(lightBindings.dispatch(dispatch, error));
+    assert(lightBindings.submit(gpuDraw, error));
+    assert(recorder.dispatches == 1 && recorder.gpuDraws == 1);
+
+    DirectionalShadow3D shadowBindings(*resources, recorder);
+    assert(shadowBindings.dispatch(dispatch, error));
+    assert(shadowBindings.submit(gpuDraw, error));
+    assert(recorder.dispatches == 2 && recorder.gpuDraws == 2);
+
+    MeshPbrBindings3D pbrBindings(
+        *resources, recorder,
+        [](std::string_view, ImageMipSemantic) { return TextureView2D{}; });
+    assert(pbrBindings.dispatch(dispatch, error));
+    assert(pbrBindings.submit(gpuDraw, error));
+    assert(recorder.dispatches == 3 && recorder.gpuDraws == 3);
+
+    FoliageBrickAtlas3D atlas(*resources);
+    FoliageVoxelVolume3D volume;
+    volume.bounds = {{0, 0, 0}, {2, 2, 2}};
+    volume.cellSize = 1;
+    volume.dimensions = {2, 2, 2};
+    volume.cells = {0, 0, 0, 0, 0xffffffffU, 0xffffffffU, 0xffffffffU, 0};
+    FoliageVoxelBrick3D brick(atlas);
+    assert(brick.upload(volume, error));
+    BgfxCameraFrame3D frame;
+    FoliageBrickBindings3D foliageBindings(recorder, {}, {}, {}, frame);
+    foliageBindings.bind(brick);
+    assert(foliageBindings.dispatch(dispatch, error));
+    gpuDraw.texture = brick.texture;
+    assert(foliageBindings.submit(gpuDraw, error));
+    assert(recorder.dispatches == 4 && recorder.gpuDraws == 4);
+  }
   const BufferedDraw buffered{
       .viewId = 1,
       .vertices = {.handle = vertexBuffer, .count = 4},

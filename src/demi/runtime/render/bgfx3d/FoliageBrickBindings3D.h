@@ -18,6 +18,10 @@ public:
   bool submit(const TransientDraw &draw, std::string &error) override;
   bool submit(const BufferedDraw &draw, std::string &error) override;
   bool submit(const InstancedBufferedDraw &draw, std::string &error) override;
+  bool submit(const GpuInstancedDraw &draw, std::string &error) override;
+  bool dispatch(const ComputeDispatch &dispatch, std::string &error) override {
+    return commands_.dispatch(dispatch, error);
+  }
 
 private:
   template <class Draw> bool submitBrick(Draw draw, std::string &error);

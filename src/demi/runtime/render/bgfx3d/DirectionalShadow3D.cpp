@@ -207,4 +207,8 @@ bool DirectionalShadow3D::submit(const InstancedBufferedDraw &draw,
                                  std::string &error) {
   return submitMesh(draw, error);
 }
+bool DirectionalShadow3D::submit(const GpuInstancedDraw &draw,
+                                 std::string &error) {
+  return submitMesh(draw, error);
+}
 } // namespace demi::runtime::render

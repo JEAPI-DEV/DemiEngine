@@ -1,6 +1,8 @@
 #include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
 #include "demi/runtime/render/backend/BgfxFrameSerial.h"
+#include "demi/runtime/render/backend/BgfxResourceLookup.h"
 #include "demi/runtime/render/backend/GpuResources.h"
+#include "demi/runtime/render/backend/RenderCommands.h"
 
 #include <array>
 #include <bgfx/bgfx.h>
@@ -39,6 +41,12 @@ int main() {
   assert(reserveBgfxClearPalette(1) == 4);
   assert(limits.supportsInstancing ==
          ((nativeCaps->supported & BGFX_CAPS_INSTANCING) != 0));
+  // Noop advertises bgfx caps but executes nothing, so the engine limits must
+  // never present compute or indirect draw as available there.
+  assert(!limits.supportsCompute);
+  assert(!limits.supportsDrawIndirect);
+  assert(!limits.supportsDrawIndirectCount);
+  assert(limits.maxComputeBindings == 0);
   for (const auto &[format, nativeFormat] : std::array{
            std::pair{TextureFormat::R32F, bgfx::TextureFormat::R32F},
            std::pair{TextureFormat::RGBA32F, bgfx::TextureFormat::RGBA32F},
@@ -223,6 +231,214 @@ int main() {
     assert(resources->destroy(program));
   }
 
+  {
+    auto *lookup = dynamic_cast<BgfxResourceLookup *>(resources.get());
+    assert(lookup != nullptr);
+    assert(resources->gpuBufferBytes() == 0);
+
+    const std::array<std::byte, 32> vertexData{};
+    const auto updatedVertexData = [] {
+      std::array<std::byte, 32> bytes{};
+      bytes[0] = std::byte{7};
+      return bytes;
+    }();
+    const auto dynamicVertex = resources->createGpuBuffer(
+        {.data = vertexData,
+         .byteSize = 32,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::cpuUpdate,
+         .debugName = "dynamic GPU vertices"},
+        error);
+    assert(dynamicVertex);
+    assert(resources->gpuBufferBytes() == 32);
+    const auto dynamicRef = lookup->bgfxGpuBuffer(dynamicVertex);
+    assert(dynamicRef);
+    assert(dynamicRef.kind == BgfxGpuBufferKind::DynamicVertex);
+    assert(dynamicRef.byteSize == 32 && dynamicRef.elementStride == 16);
+    assert(hasGpuBufferUsage(dynamicRef.usage, GpuBufferUsage::vertex));
+    assert(resources->updateGpuBuffer(dynamicVertex, updatedVertexData, error));
+    const std::array<std::byte, 33> oversized{};
+    assert(!resources->updateGpuBuffer(dynamicVertex, oversized, error));
+    assert(!resources->updateGpuBuffer(dynamicVertex, {}, error));
+
+    const std::array<std::byte, 16> computeInputData{};
+    const auto computeInput = resources->createGpuBuffer(
+        {.data = computeInputData,
+         .byteSize = 16,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeRead,
+         .debugName = "compute read"},
+        error);
+    assert(computeInput);
+    assert(resources->gpuBufferBytes() == 48);
+    const auto inputRef = lookup->bgfxGpuBuffer(computeInput);
+    assert(inputRef.kind == BgfxGpuBufferKind::Vertex);
+    assert(hasGpuBufferUsage(inputRef.usage, GpuBufferUsage::computeRead));
+    assert(!resources->updateGpuBuffer(computeInput, computeInputData, error));
+
+    const auto computeOutput = resources->createGpuBuffer(
+        {.byteSize = 64,
+         .elementStride = 64,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite,
+         .debugName = "compute write"},
+        error);
+    assert(computeOutput);
+    assert(resources->gpuBufferBytes() == 112);
+    const auto outputRef = lookup->bgfxGpuBuffer(computeOutput);
+    assert(outputRef.kind == BgfxGpuBufferKind::DynamicVertex);
+    assert(hasGpuBufferUsage(outputRef.usage, GpuBufferUsage::computeWrite));
+    assert(!resources->updateGpuBuffer(computeOutput, vertexData, error));
+    assert(error.find("Compute-write") != std::string::npos);
+
+    const auto indexBuffer = resources->createGpuBuffer(
+        {.data = computeInputData,
+         .byteSize = 16,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32,
+         .debugName = "index32"},
+        error);
+    assert(indexBuffer);
+    assert(lookup->bgfxGpuBuffer(indexBuffer).kind ==
+           BgfxGpuBufferKind::Index32);
+    const auto dynamicIndex = resources->createGpuBuffer(
+        {.byteSize = 8,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::computeWrite,
+         .debugName = "compute index32"},
+        error);
+    assert(dynamicIndex);
+    assert(lookup->bgfxGpuBuffer(dynamicIndex).kind ==
+           BgfxGpuBufferKind::DynamicIndex32);
+    const auto indirectBuffer = resources->createGpuBuffer(
+        {.byteSize = 64,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::indirect | GpuBufferUsage::computeWrite,
+         .debugName = "indirect commands"},
+        error);
+    assert(indirectBuffer);
+    const auto indirectRef = lookup->bgfxGpuBuffer(indirectBuffer);
+    assert(indirectRef.kind == BgfxGpuBufferKind::Indirect);
+    assert(indirectRef.byteSize == 64);
+    assert(indirectRef.elementStride == sizeof(DrawIndexedIndirectCommand3D));
+    const auto indirectCount = resources->createGpuBuffer(
+        {.byteSize = 4,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::indirect |
+                  GpuBufferUsage::computeWrite,
+         .debugName = "indirect count"},
+        error);
+    assert(indirectCount);
+    assert(lookup->bgfxGpuBuffer(indirectCount).kind ==
+           BgfxGpuBufferKind::Index32);
+    assert(resources->gpuBufferBytes() == 112 + 16 + 8 + 64 + 4);
+
+    // Invalid usage, storage and CPU-authoring combinations are rejected.
+    assert(!resources->createGpuBuffer({.usage = {}}, error));
+    assert(error.find("usage") != std::string::npos);
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::index32},
+        error));
+    assert(error.find("combine") != std::string::npos);
+    assert(!resources->createGpuBuffer(
+        {.usage = GpuBufferUsage::computeRead | GpuBufferUsage::computeWrite},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 0, .usage = GpuBufferUsage::vertex}, error));
+    assert(!resources->createGpuBuffer(
+        {.data = vertexData,
+         .byteSize = 16,
+         .usage = GpuBufferUsage::vertex},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeRead},
+        error));
+    assert(error.find("initial data") != std::string::npos);
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 16,
+         .elementStride = 0,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 20,
+         .elementStride = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 6,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::computeWrite},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 48,
+         .usage = GpuBufferUsage::indirect | GpuBufferUsage::computeWrite},
+        error));
+    assert(!resources->createGpuBuffer(
+        {.data = computeInputData,
+         .byteSize = 16,
+         .usage = GpuBufferUsage::indirect},
+        error));
+    assert(error.find("Indirect command") != std::string::npos);
+    assert(!resources->createGpuBuffer(
+        {.data = computeInputData,
+         .byteSize = 16,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite},
+        error));
+    assert(error.find("Compute-write") != std::string::npos);
+    assert(!resources->createGpuBuffer(
+        {.byteSize = 4,
+         .elementStride = 4,
+         .usage = GpuBufferUsage::index32 | GpuBufferUsage::indirect |
+                  GpuBufferUsage::computeWrite | GpuBufferUsage::cpuUpdate},
+        error));
+    assert(error.find("Indirect draw-count") != std::string::npos);
+    assert(resources->gpuBufferBytes() == 112 + 16 + 8 + 64 + 4);
+
+    assert(resources->destroyGpuBuffer(dynamicVertex));
+    assert(!resources->destroyGpuBuffer(dynamicVertex));
+    assert(resources->gpuBufferBytes() == 112 + 16 + 8 + 64 + 4 - 32);
+    assert(resources->destroyGpuBuffer(computeInput));
+    assert(resources->destroyGpuBuffer(computeOutput));
+    assert(resources->destroyGpuBuffer(indexBuffer));
+    assert(resources->destroyGpuBuffer(dynamicIndex));
+    assert(resources->destroyGpuBuffer(indirectBuffer));
+    assert(resources->destroyGpuBuffer(indirectCount));
+    assert(resources->gpuBufferBytes() == 0);
+  }
+
+  {
+    auto *lookup = dynamic_cast<BgfxResourceLookup *>(resources.get());
+    assert(lookup != nullptr);
+    assert(!resources->createComputeProgram({}, error));
+    assert(error.find("compute") != std::string::npos);
+    const std::array<std::byte, 10> noopComputeShader{
+        std::byte{'C'}, std::byte{'S'}, std::byte{'H'}, std::byte{5},
+        std::byte{0}, std::byte{0}, std::byte{0}, std::byte{0},
+        std::byte{0}, std::byte{0}};
+    const auto custom = resources->createComputeProgram(
+        {.shader = noopComputeShader, .debugName = "custom compute"}, error);
+    assert(custom);
+    assert(lookup->bgfxProgramIsCompute(custom));
+    assert(resources->destroy(custom));
+    assert(!lookup->bgfxProgramIsCompute(custom));
+    for (const auto builtin :
+         {BuiltinComputeProgram::InstanceClear,
+          BuiltinComputeProgram::InstanceCull,
+          BuiltinComputeProgram::InstanceIndirect}) {
+      const auto program =
+          resources->createBuiltinComputeProgram(builtin, error);
+      assert(program);
+      assert(lookup->bgfxProgramIsCompute(program));
+      assert(resources->destroy(program));
+    }
+    const auto graphics =
+        resources->createBuiltinProgram(BuiltinProgram::VertexColor3D, error);
+    assert(graphics);
+    assert(!lookup->bgfxProgramIsCompute(graphics));
+    assert(resources->destroy(graphics));
+  }
+
   const SamplerHandle sampler = resources->createSampler("s_test", error);
   assert(sampler);
 
@@ -347,7 +563,20 @@ int main() {
   assert(resources->destroy(target.color));
   assert(resources->destroy(sampler));
   assert(resources->destroy(texture));
-  resources->clear();
+
+  {
+    auto *lookup = dynamic_cast<BgfxResourceLookup *>(resources.get());
+    assert(lookup != nullptr);
+    const auto clearedBuffer = resources->createGpuBuffer(
+        {.byteSize = 32,
+         .usage = GpuBufferUsage::vertex | GpuBufferUsage::computeWrite},
+        error);
+    assert(clearedBuffer);
+    assert(resources->gpuBufferBytes() == 32);
+    resources->clear();
+    assert(resources->gpuBufferBytes() == 0);
+    assert(!lookup->bgfxGpuBuffer(clearedBuffer));
+  }
   graphics.shutdown();
   return 0;
 }

@@ -366,7 +366,7 @@ Acceptance:
 - Water-enabled scene still shows the stream; foliage voxel/aggregate path is
   active; tests and capture.
 
-### Stage 2 — GPU buffer and compute capability in the render backend (NOT STARTED)
+### Stage 2 — GPU buffer and compute capability in the render backend (IMPLEMENTED)
 
 Files to extend:
 - `src/demi/runtime/render/backend/GpuResources.h`,
@@ -393,6 +393,46 @@ Acceptance:
 - Compute shader writes to a storage buffer, read back in a Vulkan test and
   verified; Noop fallback remains valid.
 - No existing draw/list tests regress.
+
+Implementation:
+- `GpuResources.h` / `BgfxGpuResources.cpp`: `GpuBufferHandle`,
+  `GpuBufferUsage` (`vertex`, `index32`, `indirect`, `computeRead`,
+  `computeWrite`, `cpuUpdate`), `GpuBufferCreateInfo`, `BuiltinComputeProgram`
+  (`InstanceClear`, `InstanceCull`, `InstanceIndirect`),
+  `ComputeProgramCreateInfo`, GPU-buffer and compute-program methods with
+  byte accounting, and `RenderDeviceLimits` compute/indirect capability fields.
+  Compute-write buffers reject CPU initialization and updates. Noop reports
+  compute/indirect limits as unavailable while still constructing embedded
+  programs with dummy `CSH` binaries.
+- `RenderCommands.h` / `BgfxRenderCommands.cpp`: `ComputeAccess`,
+  `ComputeBufferBinding`, `ComputeDispatch`, 32-byte
+  `DrawIndexedIndirectCommand3D`, `GpuInstanceView`, `IndirectDrawView`,
+  `GpuInstancedDraw`, `dispatch` validation/native binding/dispatch, and
+  GPU-instanced submission with ordinary, indirect and indirect-count paths.
+  Decorators (`SceneLightBuffer3D`, `DirectionalShadow3D`,
+  `MeshPbrBindings3D`, `FoliageBrickBindings3D`) forward both operations.
+- `GpuMesh3D::drawGpuInstanced` submits `GpuInstancedDraw` with
+  `GpuInstanceView`/`IndirectDrawView`.
+- Compute shaders `cs_demi_instance_clear.sc`, `cs_demi_instance_cull.sc` and
+  `cs_demi_instance_indirect.sc` compile to GLSL 430, ESSL 310 and SPIR-V via
+  `cmake/DemiRendering.cmake`. Binding contract: clear counter WO stage 0;
+  cull source RO 0, indirect WO 1, visible WO 2, counter RW 3; indirect count
+  RO 0, indirect WO 1. Source records are 80 bytes (mat4 + bounds xyz/radius);
+  visible records are 64 bytes (mat4); negative bounds radius skips plane tests.
+- `tests/gpu_compute_gpu3d_tests.cpp` (Vulkan offscreen 64x64) dispatches the
+  clear/cull/indirect compute programs, draws the compute-written instance
+  buffer through `GpuMesh3D::drawGpuInstanced` and `FoliageBrickBindings3D`
+  with real texture readback, covers plane culling and indirect/count
+  submission, and rejects invalid compute buffers/access combinations.
+
+Verification:
+- `cmake --build --preset linux-release --target demi
+  demi-bgfx-gpu-resources-tests demi-render-commands-tests
+  demi-gpu-compute-gpu3d-tests demi-bgfx-renderer3d-tests
+  demi-foliage-voxel3d-tests demi-foliage-voxel-gpu3d-tests`
+- `ctest --test-dir build/linux-release -R
+  "demi-(bgfx-gpu-resources|render-commands|gpu-compute-gpu3d|bgfx-renderer3d|foliage-voxel3d|foliage-voxel-gpu3d)-tests$"
+  --output-on-failure` — 6/6 passed.
 
 ### Stage 3 — GPU-driven instance culling and compaction (NOT STARTED)
 
@@ -618,3 +658,8 @@ Acceptance:
 - 2026-12-23 — Stage 1 shadow-extraction-reuse implemented and verified
   (`ShadowCasterCache3D`, reusable foliage selection preparation, parity tests).
   Committed with this document; 30 affected + 4 smoke tests pass.
+- 2026-12-23 — Stage 2 backend GPU buffer/compute/indirect capability
+  implemented (`GpuBufferHandle`, compute programs, `ComputeDispatch`,
+  `GpuInstancedDraw`, `GpuMesh3D::drawGpuInstanced`, three compute shaders).
+  Vulkan offscreen compute-to-draw readback test added; 6/6 targeted tests
+  pass.

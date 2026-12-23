@@ -201,6 +201,42 @@ bool GpuMesh3D::drawInstanced(
       error);
 }
 
+bool GpuMesh3D::drawGpuInstanced(
+    RenderCommands &commands, const std::uint16_t viewId,
+    const ProgramHandle program, const TextureHandle texture,
+    const SamplerHandle sampler, const GpuInstanceView &instances,
+    const IndirectDrawView &indirect, const DrawState &state,
+    std::string &error,
+    const std::span<const DrawUniformValue> uniforms,
+    std::uint32_t firstIndex, std::uint32_t indexCount) const {
+  if (!valid()) {
+    error = "GPU mesh must be uploaded before drawing.";
+    return false;
+  }
+  if (firstIndex > indexCount_ ||
+      (indexCount != UINT32_MAX && indexCount > indexCount_ - firstIndex)) {
+    error = "GPU instance draw range is outside the index array.";
+    return false;
+  }
+  const auto count =
+      indexCount == UINT32_MAX ? indexCount_ - firstIndex : indexCount;
+  return commands.submit(
+      GpuInstancedDraw{
+          .viewId = viewId,
+          .vertices = {.handle = vertices_, .count = vertexCount_},
+          .indices = {.handle = indices_, .first = firstIndex, .count = count},
+          .program = program,
+          .texture = texture,
+          .sampler = sampler,
+          .state = state,
+          .scissor = {},
+          .instances = instances,
+          .indirect = indirect,
+          .uniforms = uniforms,
+      },
+      error);
+}
+
 void GpuMesh3D::clear() {
   if (resources_ != nullptr) {
     if (vertices_)

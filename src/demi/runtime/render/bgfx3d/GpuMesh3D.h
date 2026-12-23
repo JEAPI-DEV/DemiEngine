@@ -64,6 +64,14 @@ public:
       std::string &error, std::span<const DrawUniformValue> uniforms = {},
       std::uint32_t firstIndex = 0,
       std::uint32_t indexCount = UINT32_MAX) const;
+  [[nodiscard]] bool drawGpuInstanced(
+      RenderCommands &commands, std::uint16_t viewId, ProgramHandle program,
+      TextureHandle texture, SamplerHandle sampler,
+      const GpuInstanceView &instances, const IndirectDrawView &indirect,
+      const DrawState &state, std::string &error,
+      std::span<const DrawUniformValue> uniforms = {},
+      std::uint32_t firstIndex = 0,
+      std::uint32_t indexCount = UINT32_MAX) const;
   void clear();
 
   [[nodiscard]] bool valid() const {

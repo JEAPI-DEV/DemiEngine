@@ -546,6 +546,298 @@ public:
     return true;
   }
 
+  bool submit(const GpuInstancedDraw &draw, std::string &error) override {
+    if (!bgfxSubmissionContextActive()) {
+      error =
+          "GPU-instanced submission requires an active native graphics "
+          "context.";
+      return false;
+    }
+    BgfxBufferReference vertices;
+    BgfxBufferReference indices;
+    if (!validateBufferedSlices(draw.vertices, draw.indices, resources_,
+                                 vertices, indices, error,
+                                 "GPU-instanced draw")) {
+      return false;
+    }
+    const auto *caps = bgfx::getCaps();
+    if (caps == nullptr || (caps->supported & BGFX_CAPS_INSTANCING) == 0) {
+      error = "Instancing is unsupported on this graphics device.";
+      return false;
+    }
+    const auto instanceRef = resources_.bgfxGpuBuffer(draw.instances.buffer);
+    const bool instanceKindValid =
+        instanceRef &&
+        (instanceRef.kind == BgfxGpuBufferKind::Vertex ||
+         instanceRef.kind == BgfxGpuBufferKind::DynamicVertex);
+    if (!instanceKindValid ||
+        !hasGpuBufferUsage(instanceRef.usage, GpuBufferUsage::vertex)) {
+      error = "GPU-instanced draw references a stale or non-vertex GPU "
+              "instance buffer.";
+      return false;
+    }
+    const auto stride = draw.instances.stride;
+    if (stride == 0 || stride % 16 != 0 ||
+        stride != instanceRef.elementStride) {
+      error = "GPU instance records require a sixteen-byte-aligned stride "
+              "matching the buffer element stride.";
+      return false;
+    }
+    if (draw.instances.count == 0) {
+      error = "GPU-instanced draws require at least one instance.";
+      return false;
+    }
+    const auto instanceEnd =
+        static_cast<std::uint64_t>(draw.instances.first) +
+        static_cast<std::uint64_t>(draw.instances.count);
+    if (instanceEnd > UINT64_MAX / stride ||
+        instanceEnd * stride > instanceRef.byteSize) {
+      error = "GPU instance view exceeds its instance buffer.";
+      return false;
+    }
+
+    const bool hasCommands = static_cast<bool>(draw.indirect.commands);
+    const bool hasCount = static_cast<bool>(draw.indirect.countBuffer);
+    if (!hasCommands && hasCount) {
+      error =
+          "Indirect draw count requires an indirect command buffer.";
+      return false;
+    }
+    BgfxGpuBufferReference commandRef;
+    BgfxGpuBufferReference countRef;
+    std::uint32_t indirectCount = draw.indirect.count;
+    std::uint32_t indirectMaxCount = draw.indirect.maxCount;
+    if (hasCommands) {
+      if ((caps->supported & BGFX_CAPS_DRAW_INDIRECT) == 0) {
+        error = "Indirect draw is unsupported on this graphics device.";
+        return false;
+      }
+      commandRef = resources_.bgfxGpuBuffer(draw.indirect.commands);
+      if (!commandRef || commandRef.kind != BgfxGpuBufferKind::Indirect ||
+          !hasGpuBufferUsage(commandRef.usage, GpuBufferUsage::indirect)) {
+        error = "Indirect draw references a stale or non-indirect command "
+                "buffer.";
+        return false;
+      }
+      const auto commandCapacity =
+          commandRef.byteSize /
+          static_cast<std::uint32_t>(sizeof(DrawIndexedIndirectCommand3D));
+      if (draw.indirect.first >= commandCapacity) {
+        error = "Indirect draw command range exceeds its buffer.";
+        return false;
+      }
+      if (hasCount) {
+        if ((caps->supported & BGFX_CAPS_DRAW_INDIRECT_COUNT) == 0) {
+          error =
+              "Indirect draw count is unsupported on this graphics device.";
+          return false;
+        }
+        countRef = resources_.bgfxGpuBuffer(draw.indirect.countBuffer);
+        if (!countRef || countRef.kind != BgfxGpuBufferKind::Index32 ||
+            !hasGpuBufferUsage(countRef.usage, GpuBufferUsage::index32) ||
+            !hasGpuBufferUsage(countRef.usage, GpuBufferUsage::indirect)) {
+          error = "Indirect draw count references a stale or invalid 32-bit "
+                  "indirect count buffer.";
+          return false;
+        }
+        const auto countEnd =
+            static_cast<std::uint64_t>(draw.indirect.countIndex) + 1;
+        if (countEnd * 4 > countRef.byteSize) {
+          error = "Indirect draw count index exceeds its count buffer.";
+          return false;
+        }
+        const auto remaining = commandCapacity - draw.indirect.first;
+        if (indirectMaxCount == UINT32_MAX) {
+          indirectMaxCount = remaining;
+        }
+        if (indirectMaxCount == 0 || indirectMaxCount > remaining) {
+          error = "Indirect draw maximum count exceeds its command buffer.";
+          return false;
+        }
+      } else {
+        if (indirectCount == 0 ||
+            static_cast<std::uint64_t>(draw.indirect.first) +
+                    indirectCount >
+                commandCapacity) {
+          error = "Indirect draw command range exceeds its buffer.";
+          return false;
+        }
+      }
+    }
+
+    if (!bgfx::isValid(resources_.bgfxProgram(draw.program)) ||
+        resources_.bgfxProgramIsCompute(draw.program)) {
+      error =
+          "GPU-instanced draw references a stale handle or compute program.";
+      return false;
+    }
+    if (!bindings_.resolveUniforms(draw.uniforms, resources_, error,
+                                   "GPU-instanced draw")) {
+      return false;
+    }
+    const std::uint16_t maximumSamplers =
+        caps ? caps->limits.maxTextureSamplers : 256;
+    if (!bindings_.resolveTextures(draw.textures, resources_, maximumSamplers,
+                                   error)) {
+      return false;
+    }
+    ProgramTextureBinding primary;
+    if (!resolveProgramAndTexture(draw.program, draw.texture, draw.sampler,
+                                  resources_, primary, error,
+                                  "GPU-instanced draw")) {
+      return false;
+    }
+
+    bindPrimaryTexture(primary);
+    bindExtraTextures(bindings_.textures());
+    if (vertices.kind == BufferKind::DynamicVertex) {
+      bgfx::setVertexBuffer(0, bgfx::DynamicVertexBufferHandle{vertices.index},
+                             draw.vertices.first, draw.vertices.count);
+    } else {
+      bgfx::setVertexBuffer(0, bgfx::VertexBufferHandle{vertices.index},
+                             draw.vertices.first, draw.vertices.count);
+    }
+    bgfx::setIndexBuffer(bgfx::IndexBufferHandle{indices.index},
+                          draw.indices.first, draw.indices.count);
+    if (instanceRef.kind == BgfxGpuBufferKind::DynamicVertex) {
+      bgfx::setInstanceDataBuffer(
+          bgfx::DynamicVertexBufferHandle{instanceRef.index},
+          draw.instances.first, draw.instances.count);
+    } else {
+      bgfx::setInstanceDataBuffer(bgfx::VertexBufferHandle{instanceRef.index},
+                                   draw.instances.first, draw.instances.count);
+    }
+    applyUniforms(bindings_.uniforms());
+    bgfx::setState(renderState(draw.state));
+    applyScissor(draw.scissor);
+    if (!hasCommands) {
+      bgfx::submit(draw.viewId, primary.program);
+    } else if (hasCount) {
+      bgfx::submit(draw.viewId, primary.program,
+                    bgfx::IndirectBufferHandle{commandRef.index},
+                    draw.indirect.first,
+                    bgfx::IndexBufferHandle{countRef.index},
+                    draw.indirect.countIndex, indirectMaxCount);
+    } else {
+      bgfx::submit(draw.viewId, primary.program,
+                    bgfx::IndirectBufferHandle{commandRef.index},
+                    draw.indirect.first, indirectCount);
+    }
+    return true;
+  }
+
+  bool dispatch(const ComputeDispatch &dispatch, std::string &error) override {
+    if (!bgfxSubmissionContextActive()) {
+      error = "Compute dispatch requires an active native graphics context.";
+      return false;
+    }
+    const auto *caps = bgfx::getCaps();
+    if (caps == nullptr || (caps->supported & BGFX_CAPS_COMPUTE) == 0) {
+      error = "Compute shaders are unsupported on this graphics device.";
+      return false;
+    }
+    if (dispatch.viewId >= caps->limits.maxViews) {
+      error = "Compute dispatch view id is out of range.";
+      return false;
+    }
+    if (dispatch.groupCountX == 0 || dispatch.groupCountY == 0 ||
+        dispatch.groupCountZ == 0) {
+      error = "Compute dispatch group counts must be nonzero.";
+      return false;
+    }
+    const auto program = resources_.bgfxProgram(dispatch.program);
+    if (!bgfx::isValid(program)) {
+      error = "Compute dispatch references a stale program handle.";
+      return false;
+    }
+    if (!resources_.bgfxProgramIsCompute(dispatch.program)) {
+      error = "Compute dispatch requires a compute program.";
+      return false;
+    }
+    if (!bindings_.resolveUniforms(dispatch.uniforms, resources_, error,
+                                   "Compute dispatch")) {
+      return false;
+    }
+    if (dispatch.buffers.size() > caps->limits.maxComputeBindings) {
+      error = "Compute dispatch buffers exceed the device compute binding "
+              "limit.";
+      return false;
+    }
+    std::array<bool, 256> occupiedStages{};
+    for (const auto &binding : dispatch.buffers) {
+      if (binding.stage >= caps->limits.maxComputeBindings) {
+        error = "Compute buffer stage exceeds the device compute binding "
+                "limit.";
+        return false;
+      }
+      if (occupiedStages[binding.stage]) {
+        error = "Compute dispatch binds the same stage more than once.";
+        return false;
+      }
+      occupiedStages[binding.stage] = true;
+      const auto buffer = resources_.bgfxGpuBuffer(binding.buffer);
+      if (!buffer) {
+        error = "Compute dispatch references a stale GPU buffer.";
+        return false;
+      }
+      bool compatible = false;
+      switch (binding.access) {
+      case ComputeAccess::Read:
+        compatible =
+            hasGpuBufferUsage(buffer.usage, GpuBufferUsage::computeRead);
+        break;
+      case ComputeAccess::Write:
+        compatible =
+            hasGpuBufferUsage(buffer.usage, GpuBufferUsage::computeWrite);
+        break;
+      case ComputeAccess::ReadWrite:
+        compatible = hasGpuBufferUsage(buffer.usage, GpuBufferUsage::computeRead) &&
+                     hasGpuBufferUsage(buffer.usage, GpuBufferUsage::computeWrite);
+        break;
+      }
+      if (!compatible) {
+        error =
+            "Compute buffer usage is incompatible with its access mode.";
+        return false;
+      }
+    }
+    for (const auto &binding : dispatch.buffers) {
+      const auto buffer = resources_.bgfxGpuBuffer(binding.buffer);
+      const bgfx::Access::Enum access =
+          binding.access == ComputeAccess::Read
+              ? bgfx::Access::Read
+              : binding.access == ComputeAccess::Write
+                    ? bgfx::Access::Write
+                    : bgfx::Access::ReadWrite;
+      switch (buffer.kind) {
+      case BgfxGpuBufferKind::Vertex:
+        bgfx::setBuffer(binding.stage,
+                         bgfx::VertexBufferHandle{buffer.index}, access);
+        break;
+      case BgfxGpuBufferKind::DynamicVertex:
+        bgfx::setBuffer(binding.stage,
+                         bgfx::DynamicVertexBufferHandle{buffer.index}, access);
+        break;
+      case BgfxGpuBufferKind::Index32:
+        bgfx::setBuffer(binding.stage, bgfx::IndexBufferHandle{buffer.index},
+                         access);
+        break;
+      case BgfxGpuBufferKind::DynamicIndex32:
+        bgfx::setBuffer(binding.stage,
+                         bgfx::DynamicIndexBufferHandle{buffer.index}, access);
+        break;
+      case BgfxGpuBufferKind::Indirect:
+        bgfx::setBuffer(binding.stage,
+                         bgfx::IndirectBufferHandle{buffer.index}, access);
+        break;
+      }
+    }
+    applyUniforms(bindings_.uniforms());
+    bgfx::dispatch(dispatch.viewId, program, dispatch.groupCountX,
+                    dispatch.groupCountY, dispatch.groupCountZ);
+    return true;
+  }
+
 private:
   BgfxResourceLookup &resources_;
   BgfxDrawBindings bindings_;

@@ -16,6 +16,7 @@ namespace demi::runtime::render {
 struct TextureTag;
 struct SamplerTag;
 struct BufferTag;
+struct GpuBufferTag;
 struct ProgramTag;
 struct FrameBufferTag;
 struct UniformTag;
@@ -23,6 +24,7 @@ struct UniformTag;
 using TextureHandle = ResourceHandle<TextureTag>;
 using SamplerHandle = ResourceHandle<SamplerTag>;
 using BufferHandle = ResourceHandle<BufferTag>;
+using GpuBufferHandle = ResourceHandle<GpuBufferTag>;
 using ProgramHandle = ResourceHandle<ProgramTag>;
 using FrameBufferHandle = ResourceHandle<FrameBufferTag>;
 using UniformHandle = ResourceHandle<UniformTag>;
@@ -61,6 +63,39 @@ enum class BuiltinProgram {
   Pbr3DDirectionalInstanced,
   Pbr3DDirectionalSkinned
 };
+enum class BuiltinComputeProgram {
+  InstanceClear,
+  InstanceCull,
+  InstanceIndirect
+};
+enum class GpuBufferUsage : std::uint32_t {
+  vertex = 1U << 0,
+  index32 = 1U << 1,
+  indirect = 1U << 2,
+  computeRead = 1U << 3,
+  computeWrite = 1U << 4,
+  cpuUpdate = 1U << 5
+};
+
+[[nodiscard]] constexpr GpuBufferUsage
+operator|(const GpuBufferUsage left, const GpuBufferUsage right) noexcept {
+  return static_cast<GpuBufferUsage>(static_cast<std::uint32_t>(left) |
+                                      static_cast<std::uint32_t>(right));
+}
+[[nodiscard]] constexpr GpuBufferUsage
+operator&(const GpuBufferUsage left, const GpuBufferUsage right) noexcept {
+  return static_cast<GpuBufferUsage>(static_cast<std::uint32_t>(left) &
+                                      static_cast<std::uint32_t>(right));
+}
+constexpr GpuBufferUsage &operator|=(GpuBufferUsage &left,
+                                     const GpuBufferUsage right) noexcept {
+  left = left | right;
+  return left;
+}
+[[nodiscard]] constexpr bool hasGpuBufferUsage(const GpuBufferUsage usage,
+                                               const GpuBufferUsage flag) noexcept {
+  return (usage & flag) == flag;
+}
 enum class UniformType { Vec4, Matrix3, Matrix4 };
 enum class VertexSemantic {
   Position,
@@ -145,6 +180,24 @@ struct ProgramCreateInfo {
   std::string debugName;
 };
 
+struct ComputeProgramCreateInfo {
+  std::span<const std::byte> shader;
+  std::string debugName;
+};
+
+// GPU buffers own storage that can be consumed by compute dispatches, draws,
+// or indirect commands. Compute-write storage is GPU-authored only: it cannot
+// be initialized or updated with CPU data. A combination of index32 and
+// indirect describes the 32-bit draw-count buffer used by indirect-count
+// submission.
+struct GpuBufferCreateInfo {
+  std::span<const std::byte> data;
+  std::uint32_t byteSize = 0;
+  std::uint32_t elementStride = 16;
+  GpuBufferUsage usage = GpuBufferUsage::vertex;
+  std::string debugName;
+};
+
 struct RenderTargetCreateInfo {
   std::uint16_t width = 1;
   std::uint16_t height = 1;
@@ -195,6 +248,10 @@ struct RenderDeviceLimits {
   std::uint32_t maxFrameBufferAttachments = 1;
   // The backend shader path can query the actual allocated MSAA sample count.
   bool supportsMultisampleCountQuery = false;
+  bool supportsCompute = false;
+  bool supportsDrawIndirect = false;
+  bool supportsDrawIndirectCount = false;
+  std::uint32_t maxComputeBindings = 0;
 };
 
 struct TextureCapabilities {
@@ -241,8 +298,32 @@ public:
     error = "This graphics resource backend cannot update buffers.";
     return false;
   }
+  [[nodiscard]] virtual GpuBufferHandle
+  createGpuBuffer(const GpuBufferCreateInfo &, std::string &error) {
+    error = "This graphics resource backend cannot create GPU buffers.";
+    return {};
+  }
+  [[nodiscard]] virtual bool
+  updateGpuBuffer(GpuBufferHandle, std::span<const std::byte>,
+                   std::string &error) {
+    error = "This graphics resource backend cannot update GPU buffers.";
+    return false;
+  }
+  virtual bool destroyGpuBuffer(GpuBufferHandle) { return false; }
+  [[nodiscard]] virtual std::size_t gpuBufferBytes() const { return 0; }
   [[nodiscard]] virtual ProgramHandle
   createProgram(const ProgramCreateInfo &info, std::string &error) = 0;
+  [[nodiscard]] virtual ProgramHandle
+  createComputeProgram(const ComputeProgramCreateInfo &, std::string &error) {
+    error = "This graphics resource backend cannot create compute programs.";
+    return {};
+  }
+  [[nodiscard]] virtual ProgramHandle
+  createBuiltinComputeProgram(BuiltinComputeProgram, std::string &error) {
+    error =
+        "This graphics resource backend cannot create built-in compute programs.";
+    return {};
+  }
   [[nodiscard]] virtual ProgramHandle
   createBuiltinProgram(BuiltinProgram program, std::string &error) = 0;
   [[nodiscard]] virtual ProgramHandle

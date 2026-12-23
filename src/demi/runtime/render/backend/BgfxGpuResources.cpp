@@ -141,6 +141,16 @@
 #include <vs_demi_sky_mrt_glsl.h>
 #include <vs_demi_sky_mrt_spv.h>
 
+#include <cs_demi_instance_clear_essl.h>
+#include <cs_demi_instance_clear_glsl.h>
+#include <cs_demi_instance_clear_spv.h>
+#include <cs_demi_instance_cull_essl.h>
+#include <cs_demi_instance_cull_glsl.h>
+#include <cs_demi_instance_cull_spv.h>
+#include <cs_demi_instance_indirect_essl.h>
+#include <cs_demi_instance_indirect_glsl.h>
+#include <cs_demi_instance_indirect_spv.h>
+
 namespace demi::runtime::render {
 namespace {
 
@@ -540,6 +550,36 @@ const bgfx::EmbeddedShader EmbeddedShaders[] = {
       {bgfx::RendererType::Noop,
        reinterpret_cast<const std::uint8_t *>("VSH\x5\x0\x0\x0\x0\x0\x0"), 10},
       {bgfx::RendererType::Count, nullptr, 0}}},
+    {"cs_demi_instance_clear",
+     {{bgfx::RendererType::OpenGLES, cs_demi_instance_clear_essl,
+       sizeof(cs_demi_instance_clear_essl)},
+      {bgfx::RendererType::OpenGL, cs_demi_instance_clear_glsl,
+       sizeof(cs_demi_instance_clear_glsl)},
+      {bgfx::RendererType::Vulkan, cs_demi_instance_clear_spv,
+       sizeof(cs_demi_instance_clear_spv)},
+      {bgfx::RendererType::Noop,
+       reinterpret_cast<const std::uint8_t *>("CSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"cs_demi_instance_cull",
+     {{bgfx::RendererType::OpenGLES, cs_demi_instance_cull_essl,
+       sizeof(cs_demi_instance_cull_essl)},
+      {bgfx::RendererType::OpenGL, cs_demi_instance_cull_glsl,
+       sizeof(cs_demi_instance_cull_glsl)},
+      {bgfx::RendererType::Vulkan, cs_demi_instance_cull_spv,
+       sizeof(cs_demi_instance_cull_spv)},
+      {bgfx::RendererType::Noop,
+       reinterpret_cast<const std::uint8_t *>("CSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
+    {"cs_demi_instance_indirect",
+     {{bgfx::RendererType::OpenGLES, cs_demi_instance_indirect_essl,
+       sizeof(cs_demi_instance_indirect_essl)},
+      {bgfx::RendererType::OpenGL, cs_demi_instance_indirect_glsl,
+       sizeof(cs_demi_instance_indirect_glsl)},
+      {bgfx::RendererType::Vulkan, cs_demi_instance_indirect_spv,
+       sizeof(cs_demi_instance_indirect_spv)},
+      {bgfx::RendererType::Noop,
+       reinterpret_cast<const std::uint8_t *>("CSH\x5\x0\x0\x0\x0\x0\x0"), 10},
+      {bgfx::RendererType::Count, nullptr, 0}}},
     BGFX_EMBEDDED_SHADER_END(),
 };
 
@@ -628,6 +668,51 @@ struct BufferValue {
   BufferKind kind = BufferKind::Vertex;
 };
 
+struct ProgramValue {
+  std::uint16_t index = Invalid;
+  bool compute = false;
+};
+
+// Bytes per bgfx drawIndexedIndirect() command (same layout as
+// DrawIndexedIndirectCommand3D in RenderCommands.h).
+constexpr std::uint32_t IndirectDrawCommandBytes = 32;
+
+bool buildComputeVertexLayout(const std::uint32_t stride,
+                              bgfx::VertexLayout &layout,
+                              std::string &error) {
+  if (stride == 0 || stride % 4 != 0) {
+    error = "Compute buffer element stride must be a positive multiple of 4.";
+    return false;
+  }
+  constexpr std::array<bgfx::Attrib::Enum, 12> attributes{
+      bgfx::Attrib::Position, bgfx::Attrib::Normal,  bgfx::Attrib::Tangent,
+      bgfx::Attrib::Bitangent, bgfx::Attrib::Color0, bgfx::Attrib::Color1,
+      bgfx::Attrib::TexCoord0, bgfx::Attrib::TexCoord1,
+      bgfx::Attrib::TexCoord2, bgfx::Attrib::TexCoord3,
+      bgfx::Attrib::Indices, bgfx::Attrib::Weight};
+  layout.begin();
+  std::uint32_t remaining = stride;
+  std::size_t attributeIndex = 0;
+  while (remaining >= 16 && attributeIndex < attributes.size()) {
+    layout.add(attributes[attributeIndex++], 4, bgfx::AttribType::Float);
+    remaining -= 16;
+  }
+  if (remaining >= 8 && attributeIndex < attributes.size()) {
+    layout.add(attributes[attributeIndex++], 2, bgfx::AttribType::Float);
+    remaining -= 8;
+  }
+  if (remaining >= 4 && attributeIndex < attributes.size()) {
+    layout.add(attributes[attributeIndex++], 1, bgfx::AttribType::Float);
+    remaining -= 4;
+  }
+  layout.end();
+  if (remaining != 0 || layout.getStride() != stride) {
+    error = "Compute buffer element stride exceeds the supported layout size.";
+    return false;
+  }
+  return true;
+}
+
 struct TextureRecord {
   std::uint16_t index = Invalid;
   std::uint16_t width = 0;
@@ -675,6 +760,15 @@ public:
     if (caps == nullptr) {
       return {};
     }
+    // The Noop renderer advertises capabilities but executes nothing; never
+    // present compute or indirect draw as usable there.
+    const bool noop = bgfx::getRendererType() == bgfx::RendererType::Noop;
+    const bool supportsCompute =
+        !noop && (caps->supported & BGFX_CAPS_COMPUTE) != 0;
+    const bool supportsDrawIndirect =
+        !noop && (caps->supported & BGFX_CAPS_DRAW_INDIRECT) != 0;
+    const bool supportsDrawIndirectCount =
+        !noop && (caps->supported & BGFX_CAPS_DRAW_INDIRECT_COUNT) != 0;
     return {.maxTextureSize = caps->limits.maxTextureSize,
             .maxViews = caps->limits.maxViews,
             .originBottomLeft = caps->originBottomLeft,
@@ -683,12 +777,16 @@ public:
             .maxTextureLayers = caps->limits.maxTextureLayers,
             .supportsTextureBlit =
                 (caps->supported & BGFX_CAPS_TEXTURE_BLIT) != 0,
-            .supportsTextureReadback =
-                bgfx::getRendererType() != bgfx::RendererType::Noop &&
+            .supportsTextureReadback = !noop &&
                 (caps->supported & BGFX_CAPS_TEXTURE_READ_BACK) != 0,
             .maxFrameBufferAttachments = caps->limits.maxFBAttachments,
             .supportsMultisampleCountQuery =
-                bgfx::getRendererType() == bgfx::RendererType::Vulkan};
+                bgfx::getRendererType() == bgfx::RendererType::Vulkan,
+            .supportsCompute = supportsCompute,
+            .supportsDrawIndirect = supportsDrawIndirect,
+            .supportsDrawIndirectCount = supportsDrawIndirectCount,
+            .maxComputeBindings =
+                supportsCompute ? caps->limits.maxComputeBindings : 0};
   }
 
   TextureCapabilities textureCapabilities(TextureFormat format) const override {
@@ -949,6 +1047,250 @@ public:
     return true;
   }
 
+  GpuBufferHandle createGpuBuffer(const GpuBufferCreateInfo &info,
+                                   std::string &error) override {
+    const auto usage = info.usage;
+    const bool vertex = hasGpuBufferUsage(usage, GpuBufferUsage::vertex);
+    const bool index32 = hasGpuBufferUsage(usage, GpuBufferUsage::index32);
+    const bool indirect = hasGpuBufferUsage(usage, GpuBufferUsage::indirect);
+    const bool computeRead =
+        hasGpuBufferUsage(usage, GpuBufferUsage::computeRead);
+    const bool computeWrite =
+        hasGpuBufferUsage(usage, GpuBufferUsage::computeWrite);
+    const bool cpuUpdate = hasGpuBufferUsage(usage, GpuBufferUsage::cpuUpdate);
+    if (usage == GpuBufferUsage{}) {
+      error = "GPU buffer usage must not be empty.";
+      return {};
+    }
+    if (vertex && (index32 || indirect)) {
+      error = "GPU buffer usage cannot combine vertex with index or indirect "
+              "storage.";
+      return {};
+    }
+    if (!vertex && !index32 && !indirect) {
+      error = "GPU buffer usage requires vertex, index32 or indirect storage.";
+      return {};
+    }
+    if (index32 && indirect && cpuUpdate) {
+      error = "Indirect draw-count buffers cannot use CPU updates.";
+      return {};
+    }
+    if (info.elementStride == 0 || info.elementStride > UINT16_MAX) {
+      error = "GPU buffer element stride must be between 1 and 65535 bytes.";
+      return {};
+    }
+    const std::uint32_t byteSize = info.byteSize != 0
+                                        ? info.byteSize
+                                        : static_cast<std::uint32_t>(
+                                              info.data.size());
+    if (byteSize == 0 || info.data.size() > UINT32_MAX ||
+        (!info.data.empty() && info.data.size() != byteSize)) {
+      error =
+          "GPU buffer byte size must be positive and match its initial data.";
+      return {};
+    }
+    if (computeWrite && !info.data.empty()) {
+      error = "Compute-write GPU buffers cannot be initialized from CPU data.";
+      return {};
+    }
+    if (indirect && !index32 && !info.data.empty()) {
+      error =
+          "Indirect command buffers cannot be initialized from CPU data.";
+      return {};
+    }
+    if (info.data.empty() && !computeWrite && !cpuUpdate) {
+      error = "GPU buffer requires initial data, computeWrite or cpuUpdate.";
+      return {};
+    }
+    if (vertex &&
+        (info.elementStride % 4 != 0 || byteSize % info.elementStride != 0)) {
+      error = "Vertex GPU buffer size must contain complete elementStride "
+              "records.";
+      return {};
+    }
+    if (index32 && byteSize % 4 != 0) {
+      error = "32-bit index GPU buffers must contain complete four-byte "
+              "elements.";
+      return {};
+    }
+    if (indirect && !index32 &&
+        byteSize % IndirectDrawCommandBytes != 0) {
+      error = "Indirect command GPU buffers must contain complete 32-byte "
+              "commands.";
+      return {};
+    }
+
+    std::uint16_t flags = BGFX_BUFFER_NONE;
+    if (computeRead)
+      flags |= BGFX_BUFFER_COMPUTE_READ;
+    if (computeWrite)
+      flags |= BGFX_BUFFER_COMPUTE_WRITE;
+    if (indirect)
+      flags |= BGFX_BUFFER_DRAW_INDIRECT;
+    if (index32)
+      flags |= BGFX_BUFFER_INDEX32;
+
+    BgfxGpuBufferReference value;
+    value.usage = usage;
+    value.byteSize = byteSize;
+    value.elementStride =
+        (indirect && !index32)
+            ? IndirectDrawCommandBytes
+            : info.elementStride;
+
+    if (indirect && !index32) {
+      const auto commandCount =
+          byteSize / IndirectDrawCommandBytes;
+      const bgfx::IndirectBufferHandle buffer =
+          bgfx::createIndirectBuffer(commandCount);
+      if (bgfx::isValid(buffer)) {
+        value.index = buffer.idx;
+        value.kind = BgfxGpuBufferKind::Indirect;
+      }
+    } else if (index32) {
+      if (indirect) {
+        // The indirect-count submission requires a static IndexBufferHandle.
+        // Compute-write count buffers do not accept caller data, so allocate
+        // native zeroed storage and let the compute pass author the count.
+        if (info.data.empty()) {
+          std::vector<std::byte> zeroed(byteSize);
+          value.index = bgfx::createIndexBuffer(
+                             copy(std::span<const std::byte>(zeroed)), flags)
+                             .idx;
+        } else {
+          value.index =
+              bgfx::createIndexBuffer(copy(info.data), flags).idx;
+        }
+        value.kind = BgfxGpuBufferKind::Index32;
+      } else if (cpuUpdate || computeWrite || info.data.empty()) {
+        const bgfx::DynamicIndexBufferHandle dynamic =
+            info.data.empty()
+                ? bgfx::createDynamicIndexBuffer(byteSize / 4, flags)
+                : bgfx::createDynamicIndexBuffer(copy(info.data), flags);
+        if (bgfx::isValid(dynamic)) {
+          value.index = dynamic.idx;
+          value.kind = BgfxGpuBufferKind::DynamicIndex32;
+        }
+      } else {
+        value.index =
+            bgfx::createIndexBuffer(copy(info.data), flags).idx;
+        value.kind = BgfxGpuBufferKind::Index32;
+      }
+    } else {
+      bgfx::VertexLayout layout;
+      if (!buildComputeVertexLayout(info.elementStride, layout, error))
+        return {};
+      const bool dynamic = cpuUpdate || computeWrite || info.data.empty();
+      if (dynamic) {
+        const bgfx::DynamicVertexBufferHandle dynamicBuffer =
+            info.data.empty()
+                ? bgfx::createDynamicVertexBuffer(
+                      byteSize / info.elementStride, layout, flags)
+                : bgfx::createDynamicVertexBuffer(copy(info.data), layout,
+                                                   flags);
+        if (bgfx::isValid(dynamicBuffer)) {
+          value.index = dynamicBuffer.idx;
+          value.kind = BgfxGpuBufferKind::DynamicVertex;
+        }
+      } else {
+        const bgfx::VertexBufferHandle staticBuffer =
+            bgfx::createVertexBuffer(copy(info.data), layout, flags);
+        if (bgfx::isValid(staticBuffer)) {
+          value.index = staticBuffer.idx;
+          value.kind = BgfxGpuBufferKind::Vertex;
+        }
+      }
+    }
+    if (!value) {
+      error = "bgfx could not create GPU buffer " + info.debugName + ".";
+      return {};
+    }
+    if (!info.debugName.empty()) {
+      switch (value.kind) {
+      case BgfxGpuBufferKind::Vertex:
+        bgfx::setName(bgfx::VertexBufferHandle{value.index},
+                       info.debugName.c_str());
+        break;
+      case BgfxGpuBufferKind::DynamicVertex:
+      case BgfxGpuBufferKind::DynamicIndex32:
+        // bgfx exposes debug names only for static buffer handles.
+        break;
+      case BgfxGpuBufferKind::Index32:
+        bgfx::setName(bgfx::IndexBufferHandle{value.index},
+                       info.debugName.c_str());
+        break;
+      case BgfxGpuBufferKind::Indirect:
+        // Indirect buffers are stored in the vertex-buffer handle space.
+        bgfx::setName(bgfx::VertexBufferHandle{value.index},
+                       info.debugName.c_str());
+        break;
+      }
+    }
+    gpuBufferBytes_ += byteSize;
+    return gpuBuffers_.insert(value);
+  }
+
+  bool updateGpuBuffer(const GpuBufferHandle handle,
+                        const std::span<const std::byte> data,
+                        std::string &error) override {
+    const auto *value = gpuBuffers_.find(handle);
+    if (value == nullptr) {
+      error = "GPU buffer update references a stale handle.";
+      return false;
+    }
+    if (hasGpuBufferUsage(value->usage, GpuBufferUsage::computeWrite)) {
+      error = "Compute-write GPU buffers cannot be updated from the CPU.";
+      return false;
+    }
+    if (!hasGpuBufferUsage(value->usage, GpuBufferUsage::cpuUpdate)) {
+      error = "GPU buffer update requires cpuUpdate usage.";
+      return false;
+    }
+    if (data.empty() || data.size() > value->byteSize) {
+      error = "GPU buffer update data must be non-empty and fit the buffer.";
+      return false;
+    }
+    if (value->kind == BgfxGpuBufferKind::DynamicVertex) {
+      bgfx::update(bgfx::DynamicVertexBufferHandle{value->index}, 0,
+                    copy(data));
+    } else if (value->kind == BgfxGpuBufferKind::DynamicIndex32) {
+      bgfx::update(bgfx::DynamicIndexBufferHandle{value->index}, 0,
+                    copy(data));
+    } else {
+      error = "GPU buffer is not CPU-updatable.";
+      return false;
+    }
+    error.clear();
+    return true;
+  }
+
+  bool destroyGpuBuffer(const GpuBufferHandle handle) override {
+    BgfxGpuBufferReference value;
+    if (!gpuBuffers_.remove(handle, &value))
+      return false;
+    gpuBufferBytes_ -= value.byteSize;
+    switch (value.kind) {
+    case BgfxGpuBufferKind::Vertex:
+      bgfx::destroy(bgfx::VertexBufferHandle{value.index});
+      break;
+    case BgfxGpuBufferKind::DynamicVertex:
+      bgfx::destroy(bgfx::DynamicVertexBufferHandle{value.index});
+      break;
+    case BgfxGpuBufferKind::Index32:
+      bgfx::destroy(bgfx::IndexBufferHandle{value.index});
+      break;
+    case BgfxGpuBufferKind::DynamicIndex32:
+      bgfx::destroy(bgfx::DynamicIndexBufferHandle{value.index});
+      break;
+    case BgfxGpuBufferKind::Indirect:
+      bgfx::destroy(bgfx::IndirectBufferHandle{value.index});
+      break;
+    }
+    return true;
+  }
+
+  std::size_t gpuBufferBytes() const override { return gpuBufferBytes_; }
+
   ProgramHandle createProgram(const ProgramCreateInfo &info,
                               std::string &error) override {
     if (info.vertexShader.empty() || info.fragmentShader.empty()) {
@@ -973,7 +1315,55 @@ public:
       error = "bgfx could not link program " + info.debugName + ".";
       return {};
     }
-    return programs_.insert(program.idx);
+    return programs_.insert(ProgramValue{program.idx, false});
+  }
+
+  ProgramHandle createComputeProgram(const ComputeProgramCreateInfo &info,
+                                      std::string &error) override {
+    if (info.shader.empty()) {
+      error = "A compute program requires a cooked compute shader.";
+      return {};
+    }
+    const bgfx::ShaderHandle shader = bgfx::createShader(copy(info.shader));
+    if (!bgfx::isValid(shader)) {
+      error = "bgfx rejected cooked compute shader data for " +
+              info.debugName + ".";
+      return {};
+    }
+    const bgfx::ProgramHandle program = bgfx::createProgram(shader, true);
+    if (!bgfx::isValid(program)) {
+      error = "bgfx could not create compute program " + info.debugName + ".";
+      return {};
+    }
+    return programs_.insert(ProgramValue{program.idx, true});
+  }
+
+  ProgramHandle createBuiltinComputeProgram(const BuiltinComputeProgram program,
+                                            std::string &error) override {
+    const char *shaderName = nullptr;
+    switch (program) {
+    case BuiltinComputeProgram::InstanceClear:
+      shaderName = "cs_demi_instance_clear";
+      break;
+    case BuiltinComputeProgram::InstanceCull:
+      shaderName = "cs_demi_instance_cull";
+      break;
+    case BuiltinComputeProgram::InstanceIndirect:
+      shaderName = "cs_demi_instance_indirect";
+      break;
+    }
+    const bgfx::ShaderHandle shader = bgfx::createEmbeddedShader(
+        EmbeddedShaders, bgfx::getRendererType(), shaderName);
+    if (!bgfx::isValid(shader)) {
+      error = "bgfx could not create the requested built-in compute program.";
+      return {};
+    }
+    const bgfx::ProgramHandle handle = bgfx::createProgram(shader, true);
+    if (!bgfx::isValid(handle)) {
+      error = "bgfx could not create the requested built-in compute program.";
+      return {};
+    }
+    return programs_.insert(ProgramValue{handle.idx, true});
   }
 
   ProgramHandle createBuiltinProgram(const BuiltinProgram program,
@@ -1140,7 +1530,7 @@ public:
       error = "bgfx could not link the requested built-in program.";
       return {};
     }
-    return programs_.insert(handle.idx);
+    return programs_.insert(ProgramValue{handle.idx, false});
   }
 
   RenderTargetHandles createRenderTarget(const RenderTargetCreateInfo &info,
@@ -1287,10 +1677,10 @@ public:
     return true;
   }
   bool destroy(const ProgramHandle handle) override {
-    std::uint16_t value = Invalid;
+    ProgramValue value;
     if (!programs_.remove(handle, &value))
       return false;
-    bgfx::destroy(bgfx::ProgramHandle{value});
+    bgfx::destroy(bgfx::ProgramHandle{value.index});
     return true;
   }
   bool destroy(const FrameBufferHandle handle) override {
@@ -1305,8 +1695,29 @@ public:
     frameBuffers_.clear([](std::uint16_t value) {
       bgfx::destroy(bgfx::FrameBufferHandle{value});
     });
-    programs_.clear(
-        [](std::uint16_t value) { bgfx::destroy(bgfx::ProgramHandle{value}); });
+    programs_.clear([](const ProgramValue &value) {
+      bgfx::destroy(bgfx::ProgramHandle{value.index});
+    });
+    gpuBuffers_.clear([](const BgfxGpuBufferReference &value) {
+      switch (value.kind) {
+      case BgfxGpuBufferKind::Vertex:
+        bgfx::destroy(bgfx::VertexBufferHandle{value.index});
+        break;
+      case BgfxGpuBufferKind::DynamicVertex:
+        bgfx::destroy(bgfx::DynamicVertexBufferHandle{value.index});
+        break;
+      case BgfxGpuBufferKind::Index32:
+        bgfx::destroy(bgfx::IndexBufferHandle{value.index});
+        break;
+      case BgfxGpuBufferKind::DynamicIndex32:
+        bgfx::destroy(bgfx::DynamicIndexBufferHandle{value.index});
+        break;
+      case BgfxGpuBufferKind::Indirect:
+        bgfx::destroy(bgfx::IndirectBufferHandle{value.index});
+        break;
+      }
+    });
+    gpuBufferBytes_ = 0;
     buffers_.clear([](const BufferValue &value) {
       if (value.kind == BufferKind::Vertex)
         bgfx::destroy(bgfx::VertexBufferHandle{value.index});
@@ -1343,9 +1754,14 @@ public:
   }
 
   bgfx::ProgramHandle bgfxProgram(const ProgramHandle handle) const override {
-    const std::uint16_t *value = programs_.find(handle);
-    return value != nullptr ? bgfx::ProgramHandle{*value}
+    const ProgramValue *value = programs_.find(handle);
+    return value != nullptr ? bgfx::ProgramHandle{value->index}
                             : bgfx::ProgramHandle{Invalid};
+  }
+
+  bool bgfxProgramIsCompute(const ProgramHandle handle) const override {
+    const ProgramValue *value = programs_.find(handle);
+    return value != nullptr && value->compute;
   }
 
   BgfxBufferReference bgfxBuffer(const BufferHandle handle) const override {
@@ -1353,6 +1769,12 @@ public:
     return value != nullptr
                ? BgfxBufferReference{.index = value->index, .kind = value->kind}
                : BgfxBufferReference{};
+  }
+
+  BgfxGpuBufferReference
+  bgfxGpuBuffer(const GpuBufferHandle handle) const override {
+    const BgfxGpuBufferReference *value = gpuBuffers_.find(handle);
+    return value != nullptr ? *value : BgfxGpuBufferReference{};
   }
 
   bgfx::FrameBufferHandle
@@ -1367,8 +1789,10 @@ private:
   ResourceHandlePool<SamplerTag, std::uint16_t> samplers_;
   ResourceHandlePool<UniformTag, std::uint16_t> uniforms_;
   ResourceHandlePool<BufferTag, BufferValue> buffers_;
-  ResourceHandlePool<ProgramTag, std::uint16_t> programs_;
+  ResourceHandlePool<GpuBufferTag, BgfxGpuBufferReference> gpuBuffers_;
+  ResourceHandlePool<ProgramTag, ProgramValue> programs_;
   ResourceHandlePool<FrameBufferTag, std::uint16_t> frameBuffers_;
+  std::size_t gpuBufferBytes_ = 0;
 };
 
 } // namespace

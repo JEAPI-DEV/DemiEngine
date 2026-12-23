@@ -149,6 +149,66 @@ struct InstancedBufferedDraw {
   std::span<const DrawTextureBinding> textures;
 };
 
+enum class ComputeAccess { Read, Write, ReadWrite };
+
+struct ComputeBufferBinding {
+  std::uint8_t stage = 0;
+  GpuBufferHandle buffer;
+  ComputeAccess access = ComputeAccess::Read;
+};
+
+struct ComputeDispatch {
+  std::uint16_t viewId = 0;
+  ProgramHandle program;
+  std::uint32_t groupCountX = 1;
+  std::uint32_t groupCountY = 1;
+  std::uint32_t groupCountZ = 1;
+  std::span<const DrawUniformValue> uniforms;
+  std::span<const ComputeBufferBinding> buffers;
+};
+
+// Matches bgfx_compute.sh's drawIndexedIndirect() layout (two uvec4 words).
+struct DrawIndexedIndirectCommand3D {
+  std::uint32_t indexCount = 0;
+  std::uint32_t instanceCount = 0;
+  std::uint32_t firstIndex = 0;
+  std::int32_t vertexOffset = 0;
+  std::uint32_t firstInstance = 0;
+  std::uint32_t reserved[3] = {};
+};
+static_assert(sizeof(DrawIndexedIndirectCommand3D) == 32);
+
+struct GpuInstanceView {
+  GpuBufferHandle buffer;
+  std::uint32_t first = 0;
+  std::uint32_t count = 0;
+  std::uint16_t stride = 0;
+};
+
+struct IndirectDrawView {
+  GpuBufferHandle commands;
+  std::uint32_t first = 0;
+  std::uint32_t count = 1;
+  GpuBufferHandle countBuffer;
+  std::uint32_t countIndex = 0;
+  std::uint32_t maxCount = UINT32_MAX;
+};
+
+struct GpuInstancedDraw {
+  std::uint16_t viewId = 0;
+  BufferSlice vertices;
+  BufferSlice indices;
+  ProgramHandle program;
+  TextureHandle texture;
+  SamplerHandle sampler;
+  DrawState state;
+  ScissorRect scissor;
+  GpuInstanceView instances;
+  IndirectDrawView indirect;
+  std::span<const DrawUniformValue> uniforms;
+  std::span<const DrawTextureBinding> textures;
+};
+
 struct InstanceBatchSubmission {
   std::size_t submittedRecords = 0;
   std::size_t submittedBatches = 0;
@@ -179,6 +239,16 @@ public:
                                     std::string &error) = 0;
   [[nodiscard]] virtual bool submit(const InstancedBufferedDraw &draw,
                                     std::string &error) = 0;
+  [[nodiscard]] virtual bool submit(const GpuInstancedDraw &,
+                                    std::string &error) {
+    error = "This renderer cannot submit GPU-instanced draws.";
+    return false;
+  }
+  [[nodiscard]] virtual bool dispatch(const ComputeDispatch &,
+                                      std::string &error) {
+    error = "This renderer cannot dispatch compute shaders.";
+    return false;
+  }
   // Copies resolved texture contents between distinct resources in an ordered
   // view. The destination must have been created with blitDestination enabled.
   [[nodiscard]] virtual bool copyTexture(std::uint16_t, TextureHandle,

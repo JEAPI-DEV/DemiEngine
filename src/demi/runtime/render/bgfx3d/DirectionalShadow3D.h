@@ -42,6 +42,10 @@ public:
   }
   bool submit(const BufferedDraw &, std::string &) override;
   bool submit(const InstancedBufferedDraw &, std::string &) override;
+  bool submit(const GpuInstancedDraw &, std::string &) override;
+  bool dispatch(const ComputeDispatch &v, std::string &e) override {
+    return commands_.dispatch(v, e);
+  }
 
 private:
   template <class Draw> bool submitMesh(Draw, std::string &);

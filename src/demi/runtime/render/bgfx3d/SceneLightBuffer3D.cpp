@@ -144,4 +144,8 @@ bool SceneLightBuffer3D::submit(const InstancedBufferedDraw &draw,
                                 std::string &error) {
   return submitMesh(draw, error);
 }
+bool SceneLightBuffer3D::submit(const GpuInstancedDraw &draw,
+                                std::string &error) {
+  return submitMesh(draw, error);
+}
 } // namespace demi::runtime::render

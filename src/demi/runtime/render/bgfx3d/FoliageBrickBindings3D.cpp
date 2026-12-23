@@ -51,4 +51,8 @@ bool FoliageBrickBindings3D::submit(const InstancedBufferedDraw &draw,
                                     std::string &error) {
   return submitBrick(draw, error);
 }
+bool FoliageBrickBindings3D::submit(const GpuInstancedDraw &draw,
+                                    std::string &error) {
+  return submitBrick(draw, error);
+}
 } // namespace demi::runtime::render
