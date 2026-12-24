@@ -1,6 +1,11 @@
 #ifndef DEMI_WATER_OPTICS
 #define DEMI_WATER_OPTICS
 
+float waterWaveVisibility(float phaseFootprint)
+{
+    return 1.0 - smoothstep(1.57079632679, 3.14159265359, phaseFootprint);
+}
+
 float waterDepthContribution(float opticalPath, float absorptionDistance)
 {
     return exp(-max(opticalPath, 0.0) / max(absorptionDistance, 0.000001));

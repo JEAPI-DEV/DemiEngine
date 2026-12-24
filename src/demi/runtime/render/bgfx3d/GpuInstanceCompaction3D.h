@@ -3,6 +3,7 @@
 #include "demi/runtime/render/bgfx3d/BgfxCameraFrame3D.h"
 #include <array>
 #include <span>
+#include <vector>
 
 namespace demi::runtime::render {
 struct GpuInstanceRecord3D {
@@ -20,6 +21,11 @@ public:
   ~GpuInstanceStream3D();
   [[nodiscard]] bool initialize(std::span<const GpuInstanceRecord3D>,
                                 std::string &error);
+  // Optional CPU tier ownership, one bit per immutable source record. View
+  // visibility remains GPU-owned. Pad to a multiple of four words (128
+  // sources). Upload only when ownership changes.
+  [[nodiscard]] bool setSelection(std::span<const std::uint32_t> words,
+                                  std::string &error);
   [[nodiscard]] GpuInstanceView instances() const;
   [[nodiscard]] IndirectDrawView indirect() const;
   [[nodiscard]] std::uint32_t count() const { return count_; }
@@ -32,6 +38,8 @@ private:
   GpuBufferHandle visible_;
   GpuBufferHandle counter_;
   GpuBufferHandle indirect_;
+  GpuBufferHandle selection_;
+  std::vector<std::uint32_t> selectionWords_;
   std::uint32_t count_ = 0;
 };
 
@@ -62,5 +70,7 @@ private:
   UniformHandle lodPosition_;
   UniformHandle view_;
   UniformHandle geometry_;
+  UniformHandle hullOrigin_;
+  UniformHandle hullPlanes_;
 };
 } // namespace demi::runtime::render

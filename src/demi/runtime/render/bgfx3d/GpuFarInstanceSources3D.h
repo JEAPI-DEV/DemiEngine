@@ -30,10 +30,12 @@ public:
     std::size_t uploadedRecords = 0;
     std::size_t allocatedBytes = 0;
     std::size_t dispatches = 0;
+    std::size_t shadowDispatches = 0;
   };
   GpuFarInstanceSources3D(GpuResources &resources, JobSystem &jobs);
   ~GpuFarInstanceSources3D();
   [[nodiscard]] bool enabled() const;
+  [[nodiscard]] bool shadowsEnabled() const;
   void clear();
   [[nodiscard]] bool prepare(std::uint64_t registry,
                              std::span<const GpuFarInstanceSource3D> sources,
@@ -42,7 +44,8 @@ public:
   [[nodiscard]] GpuInstanceStream3D *stream(std::string_view id);
   [[nodiscard]] bool dispatch(RenderCommands &, std::string_view id,
                               const BgfxCameraFrame3D &, Vec3 lodPosition,
-                              float maximumDistance, std::uint32_t indexCount,
+                              float minimumDistance, float maximumDistance,
+                              std::uint32_t indexCount,
                               std::uint32_t firstIndex, std::string &error);
   [[nodiscard]] const Statistics &statistics() const;
 

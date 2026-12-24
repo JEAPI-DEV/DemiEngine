@@ -70,3 +70,31 @@ parity, transformed water, above/below-water views, shallow intersections and
 MSAA. Measure opaque capture, water and presentation separately with the retained
 performance diagnostics. Keep query results invariant when water is culled or
 render detail changes. Full fluid simulation is outside this milestone.
+
+
+## Regional visual continuation (2026-12-24)
+
+The Alpine example's river was authored at a constant 260 m surface with a
+256 m bed while sampled ground was roughly 254–256 m. The carver lowers ground;
+it cannot raise that terrain into banks for an elevated ribbon. The example
+now uses the existing `follow_bed` contract with five descending bed controls
+below the surrounding ground and 1.2 m depth. A source-asset regression checks
+intermediate surface heights against the canonical regional sampler.
+
+Normal-wave phase previously restarted in each patch's local coordinates.
+The renderer now reduces the canonical terrain offset to two phase offsets in
+double precision and passes them in unused W lanes of the camera basis uniforms.
+The fragment shader retains small patch-local coordinates; matching settings
+join at patch edges without large-world trigonometric precision loss. Each
+frequency fades before its projected phase exceeds the Nyquist sampling limit,
+removing unresolved bright ripple stripes instead of aliasing them into the
+reflection. Tests cover large-coordinate phase continuity, filter limits and
+native draw bindings. These are shading waves; water geometry and gameplay
+queries still use the prepared base surface.
+
+The corrected recipe was reimported through the normal asset service to refresh
+its source fingerprint. Alpine validation checks 208 files without diagnostics.
+Native before/after captures are `/tmp/demi-canopy-visual-current.png` and
+`/tmp/demi-canopy-visual-fixed2.png`; the latter shows the surface within its
+banks. The five-point path retains the original sampling cost rather than
+adding dense control points to every regional water query.

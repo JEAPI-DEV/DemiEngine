@@ -74,13 +74,20 @@ void main()
     // Changing body ownership or current must not rotate or advect their phase.
     vec2 direction = vec2(1.0, 0.0);
     vec2 secondary = vec2(0.6, 0.8);
+    // W lanes hold CPU-reduced terrain-space phase offsets. Keep fragment
+    // coordinates patch-local to preserve ripple precision across large worlds.
     vec2 position = v_waterLocal.xz;
     float frequency = 6.28318530718 / max(u_waterWaves.y, 0.0001);
-    float phase = dot(position, direction) * frequency - time * u_waterWaves.z * frequency;
-    float secondPhase = dot(position, secondary) * frequency * 1.73 +
+    float phase = dot(position, direction) * frequency + u_waterRight.w - time * u_waterWaves.z * frequency;
+    float secondPhase = dot(position, secondary) * frequency * 1.73 + u_waterUp.w +
         time * u_waterWaves.z * frequency * 0.73;
     float shoreFade = smoothstep(0.0, max(u_waterWaves.y * 0.25, 0.0001), v_waterData.x);
-    vec2 gradient = (direction * cos(phase) + secondary * (0.35 * 1.73 * cos(secondPhase))) *
+    // Sub-pixel waves alias into bright moving stripes at grazing angles.
+    // Fade each frequency before it reaches the screen's Nyquist limit.
+    float primaryFilter = waterWaveVisibility(max(abs(dFdx(phase)), abs(dFdy(phase))));
+    float secondaryFilter = waterWaveVisibility(max(abs(dFdx(secondPhase)), abs(dFdy(secondPhase))));
+    vec2 gradient = (direction * (cos(phase) * primaryFilter) +
+        secondary * (0.35 * 1.73 * cos(secondPhase) * secondaryFilter)) *
         (u_waterWaves.x * frequency * u_waterWaves.w * shoreFade);
     vec3 baseNormal = normalize(v_waterNormal);
     vec3 normal = waterAnimatedNormal(baseNormal, gradient, v_waterRelative, v_waterLocal);

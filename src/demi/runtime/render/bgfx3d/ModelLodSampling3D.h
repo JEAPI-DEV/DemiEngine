@@ -87,6 +87,18 @@ struct ModelLodGeometrySelection3D {
   float blend = 0.0F;
 };
 
+// A persistent low-model stream can own only the settled cohort. Shadows
+// switch discretely and may reach that model through their sampling floor.
+inline float settledLowModelDistance3D(const MeshRendererComponent &mesh,
+                                        bool shadowPass, float shadowDistanceFloor = 0) {
+  if (shadowPass) {
+    const bool floorSelectsLow = std::isfinite(shadowDistanceFloor) && shadowDistanceFloor > 0 &&
+                                shadowDistanceFloor >= mesh.lowLodDistance;
+    return floorSelectsLow ? 0.F : mesh.lowLodDistance;
+  }
+  return mesh.lowLodDistance + mesh.lowLodDistance * .15F;
+}
+
 inline ModelLodGeometrySelection3D
 selectModelLodGeometry3D(const MeshRendererComponent &mesh, Vec3 position,
                          Vec3 camera, bool preserveHigh,

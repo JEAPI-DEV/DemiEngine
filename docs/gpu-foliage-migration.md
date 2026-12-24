@@ -478,9 +478,10 @@ Implemented first subset:
   rejects wholly far BVH nodes from CPU copy expansion, and hands the fully
   distant cohort to GPU distance/frustum compaction. The split begins after
   the existing 15% low-LOD transition band, preserving its dither behavior.
-  Shadow views, canopy hierarchy ownership, multi-surface low models,
-  animation/deformation and custom/transparent materials retain their
-  established paths. Noop and missing compute/indirect support fall back.
+  Canopy hierarchy ownership, multi-surface low models, animation/deformation
+  and custom/transparent materials retain their established paths. The Dec-24
+  continuation below adds the eligible shadow low-model cohort, respecting each
+  cascade's receiver hull and sampling floor. Noop and missing compute/indirect support fall back.
 - `DEMI_GPU_INSTANCE_CULL=0` disables this optimization for matched controls;
   capable backends enable the scoped path by default.
 - GPU visibility is not synchronously read back. `gpu_far.candidate_instances`
@@ -507,11 +508,16 @@ Validation:
   not a locked-60 result. Final post-counter-fix captures are recorded below.
 
 Still required for full Stage 3: GPU LOD/crossfade classification and shared
-multi-surface command ranges; shadow-caster GPU submission; integration with
+multi-surface command ranges; broader shadow-source migration; integration with
 GPU-owned voxel-tree decisions. The scoped improvement does not complete
 Stages 3/4 or the reference renderer.
 
-### Stage 4 — GPU-side voxel hierarchy traversal (NOT STARTED)
+### Stage 4 — GPU-side voxel hierarchy traversal (IN PROGRESS)
+
+The first canopy increment adds persistent voxel-instance records and GPU
+per-view culling/compaction. CPU tier partitioning now runs once per presentation;
+GPU hierarchy traversal and GPU tier choice below are still pending. See the
+2026-12-24 canopy continuation for its ownership and qualification boundary.
 
 Files/owners:
 - `src/demi/runtime/render/bgfx3d/FoliageTileHierarchy3D.*`
@@ -802,3 +808,205 @@ cmake --build --preset linux-release --target demi-gpu-instance-compaction-bench
 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json \
   ./build/linux-release/demi-gpu-instance-compaction-benchmark /tmp/serial-cull.bin
 ```
+
+
+### Stage 3 continuation — shadow eligibility and persistent canopy preparation (2026-12-24)
+
+Implemented:
+- The compute culler now accepts the cascade receiver hull: eight outward
+  planes and a camera-relative origin. Its float evaluation uses conservative
+  roundoff padding against the CPU double-intermediate hull test, avoiding
+  false-negative casters in translated scenes. Frustum and authored distance
+  culling remain independent of shadow LOD selection.
+- `settledLowModelDistance3D` shares the ownership boundary: ordinary color
+  retains its existing transition band, while shadows switch discretely at
+  the low-model threshold. A finite shadow sampling floor that already selects
+  the low model gives the GPU stream a zero minimum distance. Near and medium
+  casters remain on the existing CPU path when that floor does not apply.
+- A view selection now carries its minimum distance explicitly; it is not
+  reinterpreted using the main-view cutoff during GPU submission.
+  `PreparedInstanceView3D` includes the shadow floor in its reuse key.
+- `DEMI_GPU_SHADOW_CULL=0` keeps shadow submission on the CPU for controls;
+  it does not disable the existing color GPU path. Capability and source
+  eligibility fallbacks still apply. The existing per-source stream is reused
+  across views, not allocated once per cascade.
+- Shadow indirect visibility is GPU-owned. Per-view dispatch/source gauges and
+  `Renderer3D.shadow_triangle_count_gpu_owned` distinguish that state from
+  CPU-known triangle totals.
+
+The larger measured improvement came from a redundant canopy preparation loop.
+World transforms and bounding spheres for every foliage placement were rebuilt
+once per presentation even though their inputs had not changed. The cache now
+survives presentation boundaries and invalidates on hierarchy/prototype/content
+replacement, owner pose, mesh size or world replacement. Camera-dependent
+coverage/tier decisions still refresh when their projection/position changes.
+A stationary camera can retain those decisions too. The new
+`Renderer3D.foliage.transform_preparations` gauge reports actual rebuilds.
+
+Validation extends Vulkan readback with receiver-hull rejection, translated
+hulls, independent LOD origins and clearing hull state between views. Another
+regression queues four compute/draw/copy views using the same source, counter,
+compacted stream and indirect command before advancing the frame; each image
+matches its CPU cascade reference. CPU tests cover shadow-floor policy,
+view-cache invalidation when the floor changes, cross-presentation reuse and
+owner-pose invalidation of the canopy preparation cache.
+
+Native before/after evidence: RTX 3070 Ti Laptop, NVIDIA Vulkan, Linux Release,
+2560×1440, VSync/requested 60 FPS, same 30-second Alpine orbit. No concurrent
+build or second engine during each capture.
+
+| Metric | Baseline 43abc4c4 | Candidate | Repeat |
+| --- | ---: | ---: | ---: |
+| Median FPS | 23.68 | 28.31 | 28.07 |
+| Median frame interval | 42.23 ms | 35.32 ms | 35.63 ms |
+| p95 frame interval | 55.37 ms | 46.84 ms | 47.03 ms |
+| Shadow CPU scope | 17.14 ms | 12.35 ms | 12.51 ms |
+| View extraction | 11.84 ms | 7.01 ms | 7.15 ms |
+| Mesh submission | 9.49 ms | 9.15 ms | 9.25 ms |
+| GPU frame | 25.24 ms | 25.63 ms | 25.68 ms |
+
+Both candidate runs improve median FPS by about 19%, and p95 interval by about
+15%. This is not a GPU-shadow speedup claim: the Alpine eligible ground-cover
+batches do not cast shadows, and `gpu_far.shadow_dispatches` is zero throughout.
+The measured gain comes from reusing canopy transform/bounds preparation;
+steady frames report zero rebuilds. Ordinary GPU shadow support is qualified
+by the synthetic caster readback/parity tests, not by this scene's FPS.
+GPU frame cost is essentially unchanged/slightly higher across these runs;
+60 FPS is still not reached. Canopy GPU hierarchy traversal, near geometry,
+full GPU LOD classification and GI remain open.
+
+Local evidence:
+- `/tmp/demi-stage3-shadow-baseline.{csv,json,log,txt}`
+- `/tmp/demi-stage3-shadow-candidate.{csv,json,log,txt}`
+- `/tmp/demi-stage3-shadow-repeat.{csv,json,log,txt}`
+
+Continuation verification: nine focused Debug targets pass; the Vulkan
+compaction/cascade and foliage cache tests also pass in Release. The optimized
+editor/runtime rebuild and Alpine validation (208 files, no diagnostics) pass.
+Three of four smoke targets pass; the already-recorded
+`demi-dungeon-example-smoke` still fails its stale `enemies=7` regex against
+`enemies=10`. It is not modified here. `git diff --check` is clean. Existing
+Empires/networking/readme work in the user's worktree is preserved.
+
+### Canopy continuation — persistent voxel instances (2026-12-24)
+
+Settled per-tree voxel rendering now shares the existing GPU compactor rather
+than constructing per-tree CPU draws for every cascade and color view.
+
+- Static world-space voxel-box matrices and bounding spheres are uploaded once
+  per source content/owner/mesh-size revision. Entries own the source, compacted
+  stream, counter and indirect command; world replacement and source retirement
+  release them. The world and authored placements remain CPU-authoritative.
+- The CPU partitions tier ownership once per presentation, shared by cascades
+  and color. Selected aggregate nodes stop descent; source/voxel transitions
+  retain the existing dither band and underlying geometry. Settled voxel copies
+  set one bit each in a selection mask over the immutable source population.
+- Unchanged masks retain their GPU buffer. Changed masks publish an immutable
+  replacement, with backend-deferred retirement, so another queued camera
+  cannot overwrite an earlier view's ownership before it executes.
+- A conservative cell-root sphere rejects entire sources before dispatch.
+  Compute then applies the mask, the exact renderer projection and conservative
+  receiver hull per tree, compacts matrices, and writes the indirect command.
+  Each cascade reuses the same bounded output allocation in ordered views.
+- Submission carries one cohort descriptor per source, with the original
+  prototype atlas brick, tint, roughness, volume shader and hit-surface depth.
+  It performs no per-tree matrix packing or visible-count readback.
+- `DEMI_GPU_FOLIAGE_CULL=0` selects the CPU canopy path for matched controls.
+  `DEMI_GPU_SHADOW_CULL=0` keeps canopy shadows on CPU submission too, while
+  retaining color acceleration. Compute for all cell cohorts precedes voxel
+  draws within each view, avoiding per-cell graphics/compute alternation.
+  Missing capabilities or failed buffer/mask admission retain CPU rendering.
+  This is a staged migration: hierarchy traversal, projected-error classification,
+  aggregate residency, near geometry and transitions remain CPU work. GPU
+  hierarchy descriptors, GPU tier decisions and GI are not implemented here.
+
+New diagnostics distinguish candidate populations from CPU-known visibility:
+`Renderer3D.foliage.gpu_voxel_candidates`, `gpu_voxel_sources`,
+`gpu_source_records`, `gpu_bytes`, `gpu_shadow_dispatches`, per-view
+`gpu_sources`/`gpu_dispatches`, and `tier_partitions`. The existing voxel and
+represented-instance counts cover CPU-submitted records; GPU candidate counts
+must not be interpreted as exact visible trees or triangles. The combined
+shadow triangle-ownership flag includes canopy indirect draws.
+
+Correctness coverage includes real Vulkan voxel images versus CPU submission
+for asymmetric/hollow source volumes, rotated/scaled trees, different camera
+projections, translated worlds, receiver hulls, owner/size edits, authored cull
+limits, source edits, coarse cell rejection and retirement. Compactor readback
+checks sparse, empty and tail-workgroup masks plus four queued views with
+changing immutable masks. The voxel GPU fixture also compares indirect color
+and analytic-depth output with the established volume path.
+
+The first integration dispatched every resident cell into every cascade. It
+reduced CPU mesh submission from 9.61 to 2.18 ms but increased median GPU time
+from 25.27 to 32.97 ms on the reference orbit. Per-view diagnostics exposed
+1,008 median shadow compute dispatches. Retaining conservative root rejection
+before fine GPU culling avoids that unnecessary work; this coarse CPU test is
+intentional until hierarchy traversal itself moves to the GPU.
+
+
+Canopy timing qualification before the visual continuation: Linux Release,
+NVIDIA Vulkan / RTX 3070 Ti Laptop (driver 615.78.08, 8 GiB), 2560×1440,
+VSync/requested 60 FPS, matching 30-second Alpine orbit. Captures had no
+concurrent build or second engine; screenshot runs are separate.
+
+| Metric | Before this canopy step | GPU canopy | Repeat |
+| --- | ---: | ---: | ---: |
+| Median FPS | 26.21 | 32.96 | 35.33 |
+| Median frame interval | 38.16 ms | 30.34 ms | 28.30 ms |
+| p95 frame interval | 51.56 ms | 39.63 ms | 38.77 ms |
+| Shadow CPU scope | 13.12 ms | 10.67 ms | 10.94 ms |
+| View extraction | 7.70 ms | 5.78 ms | 5.94 ms |
+| Mesh submission | 9.61 ms | 1.31 ms | 1.31 ms |
+| GPU frame | 25.27 ms | 29.81 ms | 27.88 ms |
+
+A same-binary `DEMI_GPU_FOLIAGE_CULL=0` control gives 26.92 median FPS,
+13.17 ms shadow CPU, 9.58 ms submission and 26.32 ms GPU frame. The GPU canopy
+path improves total throughput but still adds GPU dispatch/draw overhead; it
+has not reached the 16.67 ms budget. Median color submission has 44 canopy
+cohorts and the four shadows total 132 compute dispatches. Peak persistent
+canopy buffers are 13,959,776 bytes, separate from the shared brick atlas.
+
+Local evidence: `/tmp/demi-canopy-baseline.*`, `/tmp/demi-canopy-candidate.*`
+(the rejected all-resident-cell dispatch), `/tmp/demi-canopy-coarse.*`,
+`/tmp/demi-canopy-batched.*`, `/tmp/demi-canopy-final.*`, and
+`/tmp/demi-canopy-cpu-control.*`.
+
+### Moving-camera visual fixes
+
+The user's visual follow-up exposed two concrete color-instability defects.
+Fractional voxel coverage could round to zero even though zero disables
+shader dithering and means fully opaque. Fractional coverage now stays strictly
+inside the dither interval; a moving-camera regression sweeps the start of the
+band. Also, a ray that immediately hit an occupied entry cell used the view ray
+as its shading normal. It now uses the actual entry-slab face. Vulkan normal
+readback checks that this face retains the same world normal from two camera
+positions. Interior DDA boundary hits retain their existing face normals.
+
+The floating Alpine river and unresolved ripple stripes are addressed in the
+[water rendering continuation](terrain-water-rendering-design.md#regional-visual-continuation-2026-12-24).
+These fixes do not add temporal antialiasing, filtered voxel density, or GI.
+
+Final visual qualification after those fixes: the same 30-second 1440p Release
+orbit reports 36.14 median FPS, 27.67 ms median interval, 36.31 ms p95 interval,
+10.74 ms shadow CPU, 5.86 ms extraction, 1.25 ms mesh submission, and 27.47 ms
+GPU frame. This capture includes the corrected river authoring and shading,
+so the earlier same-binary CPU control remains the narrower GPU-path comparison.
+The 60 FPS target is still open; the remaining GPU frame cost and CPU hierarchy/
+tier ownership are explicit follow-up work.
+
+Evidence: `/tmp/demi-canopy-qualified.{csv,json,log,txt}`. A separate native
+visual run, excluded from timing, is `/tmp/demi-canopy-visual-fixed2.png`.
+The river now sits within the carved banks rather than above the surrounding
+terrain. Thin vertical sky lines also visible in earlier control captures
+remain outside this continuation; these changes do not claim all visual
+artifacts or foliage sampling aliasing are solved.
+
+Final checks: 11 focused Debug targets and five Release targets pass, including
+Vulkan image/depth/mask/normal readback, water draw/phase tests and the example
+river-bank regression. The Alpine source was reimported through `demi asset
+reimport`, updating its manifest fingerprint; validation checks 208 files with
+no diagnostics. The Release editor/runtime were rebuilt and the runtime was
+relaunched for each capture. `git diff --check` passes. This is a focused gate,
+not a full-suite result; the unrelated Dungeon smoke mismatch recorded above
+was not changed. Existing user networking/Empires/documentation work remains
+untouched.

@@ -93,6 +93,7 @@ struct GpuFarInstanceSources3D::State {
   GpuInstanceCompaction3D compaction;
   std::uint64_t registry = 0;
   bool enabled = true;
+  bool shadowsEnabled = true;
   std::map<std::string, Entry, std::less<>> entries;
   std::vector<std::shared_ptr<Work>> retired;
   Statistics statistics;
@@ -103,6 +104,8 @@ GpuFarInstanceSources3D::GpuFarInstanceSources3D(GpuResources &resources,
   const auto *flag = std::getenv("DEMI_GPU_INSTANCE_CULL");
   state_->enabled = state_->compaction.supported() &&
                     (!flag || std::string_view(flag) != "0");
+  const auto *shadowFlag = std::getenv("DEMI_GPU_SHADOW_CULL");
+  state_->shadowsEnabled = !shadowFlag || std::string_view(shadowFlag) != "0";
 }
 GpuFarInstanceSources3D::~GpuFarInstanceSources3D() {
   clear();
@@ -114,6 +117,9 @@ GpuFarInstanceSources3D::~GpuFarInstanceSources3D() {
   }
 }
 bool GpuFarInstanceSources3D::enabled() const { return state_->enabled; }
+bool GpuFarInstanceSources3D::shadowsEnabled() const {
+  return state_->enabled && state_->shadowsEnabled;
+}
 void GpuFarInstanceSources3D::clear() {
   for (auto &[id, entry] : state_->entries) {
     if (entry.work) {
@@ -274,19 +280,23 @@ GpuInstanceStream3D *GpuFarInstanceSources3D::stream(std::string_view id) {
 }
 bool GpuFarInstanceSources3D::dispatch(
     RenderCommands &commands, std::string_view id,
-    const BgfxCameraFrame3D &frame, Vec3 lodPosition, float maximumDistance,
-    std::uint32_t indexCount, std::uint32_t firstIndex, std::string &error) {
+    const BgfxCameraFrame3D &frame, Vec3 lodPosition, float minimumDistance,
+    float maximumDistance, std::uint32_t indexCount, std::uint32_t firstIndex,
+    std::string &error) {
   auto *data = stream(id);
   if (!data) {
     error = "GPU far-instance source is not ready";
     return false;
   }
   if (!state_->compaction.dispatch(commands, *data, frame, lodPosition,
-                                   *farBegin(id), maximumDistance, indexCount,
+                                   minimumDistance, maximumDistance, indexCount,
                                    firstIndex, error)) {
     return false;
   }
   state_->statistics.dispatches += 3;
+  if (frame.pass == BgfxCameraPass3D::Shadow) {
+    state_->statistics.shadowDispatches += 3;
+  }
   return true;
 }
 const GpuFarInstanceSources3D::Statistics &

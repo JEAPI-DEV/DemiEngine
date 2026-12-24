@@ -3,8 +3,10 @@
 #include "demi/assets/DataDocument.h"
 #include "demi/assets/TerrainAsset.h"
 #include "demi/assets/TerrainRegionAsset.h"
+#include "demi/runtime/terrain/RegionalTerrainSampler.h"
 
 #include <cassert>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -66,8 +68,8 @@ void wrapperValidation() {
   };
   auto layered = source;
   layered["streaming"] = {{"vegetation_radius", 256},
-                           {"vegetation_canopy_radius", 3072},
-                           {"vegetation_canopy_cell_samples", 512}};
+                          {"vegetation_canopy_radius", 3072},
+                          {"vegetation_canopy_cell_samples", 512}};
   const auto tiers = parseTerrainRegionAsset(*document(layered));
   assert(tiers.streaming.vegetationRadius == 256);
   assert(tiers.streaming.vegetationCanopyRadius == 3072);
@@ -104,9 +106,46 @@ void wrapperValidation() {
   assert(content.dependencies ==
          std::vector<std::string>{"asset://terrain/test"});
 }
+void alpineRiverStaysInsideItsBanks() {
+  const auto registry =
+      loadAssetRegistry(DEMI_SOURCE_DIR "/examples/terrain_3d");
+  const auto config =
+      loadTerrainRegionSource(registry, "asset://terrain/regions/alpine");
+  const runtime::RegionalTerrainSampler sampler(config);
+  for (const auto &node : config.recipe.graph.at("nodes")) {
+    if (node.at("id") != "stream") {
+      continue;
+    }
+    const auto &parameters = node.at("parameters");
+    assert(parameters.at("river_surface_mode") == "follow_bed");
+    const auto &path = parameters.at("river_path");
+    const float depth = parameters.at("river_depth");
+    for (std::size_t index = 1; index < path.size(); ++index) {
+      const auto &previous = path[index - 1];
+      const auto &current = path[index];
+      assert(current[1].get<float>() < previous[1].get<float>());
+      for (int step = 0; step <= 32; ++step) {
+        const double fraction = step / 32.0;
+        const double x = std::lerp(previous[0].get<double>(),
+                                   current[0].get<double>(), fraction);
+        const double z = std::lerp(previous[2].get<double>(),
+                                   current[2].get<double>(), fraction);
+        const double surface = std::lerp(previous[1].get<double>(),
+                                         current[1].get<double>(), fraction) +
+                               depth;
+        const float ground =
+            sampler.sampleHeight(x + config.originX, z + config.originZ);
+        assert(surface < ground - .25);
+      }
+    }
+    return;
+  }
+  assert(false && "Alpine river is missing");
+}
 } // namespace
 int main() {
   wrapperValidation();
   authoredGraphReferences();
+  alpineRiverStaysInsideItsBanks();
   std::cout << "Regional terrain asset checks passed\n";
 }

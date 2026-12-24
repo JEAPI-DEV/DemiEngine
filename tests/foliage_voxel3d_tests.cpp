@@ -165,10 +165,29 @@ void selectionAndLifetime() {
   // Only the selected root tile owns a GPU brick; the other hierarchy levels
   // stay CPU-owned until a camera actually selects them.
   const auto farResidency = renderer.statistics();
+  assert(farResidency.transformPreparationsThisPresentation == 1);
   assert(farResidency.totalTiles > 1);
   assert(farResidency.uploadedTiles == 1);
   assert(farResidency.uploadedTiles < farResidency.totalTiles);
   assert(farResidency.tileUploadsThisPresentation == 1);
+
+  // Static geometry is independent of the presentation/camera. Reusing the
+  // same source keeps world transforms, bounds and stationary tier decisions.
+  begin();
+  assert(select(far));
+  assert(renderer.statistics().transformPreparationsThisPresentation == 0);
+  assert(renderer.statistics().selectionPreparationsThisPresentation == 0);
+  auto shiftedOwner = owner;
+  shiftedOwner.position.x += 8;
+  draws.clear();
+  assert(renderer.select(world.entities.front(), shiftedOwner, far, far,
+                         ordinary, draws));
+  assert(renderer.statistics().transformPreparationsThisPresentation == 1);
+  assert(draws.size() == 1 &&
+         draws.front().transform.position.x == shiftedOwner.position.x);
+  draws.clear();
+  assert(select(far));
+  assert(renderer.statistics().transformPreparationsThisPresentation == 2);
 
   // At a distance where the root is too coarse but its children are within
   // the error threshold, only the two selected child tiles upload.
@@ -217,9 +236,10 @@ void selectionAndLifetime() {
     shadow.up = {0.F, 0.F, 1.F};
     ordinary.clear();
     draws.clear();
-    assert(renderer.select(world.entities.front(), owner, shadow, far,
-                           ordinary, draws));
+    assert(renderer.select(world.entities.front(), owner, shadow, far, ordinary,
+                           draws));
     assert(renderer.statistics().selectionPreparationsThisPresentation == 1);
+    assert(renderer.statistics().tierPartitionsThisPresentation == 1);
   }
 
   // In the narrow band after the voxel switch threshold both representations
@@ -235,19 +255,38 @@ void selectionAndLifetime() {
            draw.dither < 1.0F;
   }));
 
+  // Crossing the beginning of a dissolve must never draw an opaque voxel
+  // over the retained source merely because a small coverage rounds to zero.
+  bool sawSmallFade = false;
+  for (int distance = 800; distance <= 1300; ++distance) {
+    auto boundary = far;
+    boundary.position.z = 20000.F - float(distance);
+    assert(select(boundary));
+    if (ordinary.size() != 64 || draws.empty()) {
+      continue;
+    }
+    for (const auto &draw : draws) {
+      assert(!draw.aggregate);
+      assert(draw.dither > 0.F && draw.dither < 1.F);
+      sawSmallFade = sawSmallFade || draw.dither <= 1.F / 16.F;
+    }
+  }
+  assert(sawSmallFade);
+
   // A moving and rotating camera must always account for every visible
   // placement exactly once as it crosses all three foliage tiers.
   bool sawNear = false, sawVoxel = false, sawAggregate = false;
   for (int frame = 0; frame < 120; ++frame) {
     const float angle = float(frame) * 0.05236F;
-    const float radius = 900.0F + 7100.0F * (0.5F + 0.5F * std::sin(frame * 0.11F));
+    const float radius =
+        900.0F + 7100.0F * (0.5F + 0.5F * std::sin(frame * 0.11F));
     const Vec3 target{10014.0F, 50.5F, 20006.0F};
     Vec3 position{target.x + std::sin(angle) * radius, 52.0F,
-                   target.z + std::cos(angle) * radius};
+                  target.z + std::cos(angle) * radius};
     Vec3 forward{target.x - position.x, target.y - position.y,
-                  target.z - position.z};
-    const float length = std::sqrt(forward.x * forward.x + forward.y * forward.y +
-                                    forward.z * forward.z);
+                 target.z - position.z};
+    const float length = std::sqrt(
+        forward.x * forward.x + forward.y * forward.y + forward.z * forward.z);
     forward = {forward.x / length, forward.y / length, forward.z / length};
     begin();
     auto moving = far;
@@ -329,8 +368,8 @@ void shadowCascadesPreserveFoliageSelection() {
   const WorldTransform3D owner{{10000, 50, 20000}};
   const auto ready = [&] {
     draws.clear();
-    return renderer.select(world.entities.front(), owner, lodCamera,
-                           lodCamera, ordinary, draws);
+    return renderer.select(world.entities.front(), owner, lodCamera, lodCamera,
+                           ordinary, draws);
   };
   const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -361,29 +400,28 @@ void shadowCascadesPreserveFoliageSelection() {
     frame.shadowModelLodDistanceFloor = 20.F * float(index);
   }
   const ModelBoundsResolver3D bounds = [](std::string_view) {
-    return std::optional<MeshBounds3D>(
-        MeshBounds3D{{-1, -1, -1}, {1, 1, 1}});
+    return std::optional<MeshBounds3D>(MeshBounds3D{{-1, -1, -1}, {1, 1, 1}});
   };
   MeshInstancePreparation3D referencePreparation;
   std::array<PreparedInstanceView3D, 4> referenceViews;
   std::array<PreparedInstanceView3D, 4> cachedViews;
   ShadowCasterCache3D cache;
   prepareShadowCasters3D(cache, world, cascades.front(), preparation, nullptr,
-                          nullptr, bounds);
+                         nullptr, bounds);
   assert(cache.statistics().candidateSources == 1);
   std::size_t totalAggregateDraws = 0;
   for (std::size_t index = 0; index < cascades.size(); ++index) {
     const auto foliage = [&](const Entity &source,
-                               const WorldTransform3D &sourceOwner,
-                               std::vector<std::size_t> &copies,
-                               std::vector<FoliageVolumeDraw3D> &selected) {
+                             const WorldTransform3D &sourceOwner,
+                             std::vector<std::size_t> &copies,
+                             std::vector<FoliageVolumeDraw3D> &selected) {
       return renderer.select(source, sourceOwner, cascades[index], lodCamera,
-                              copies, selected);
+                             copies, selected);
     };
     const auto reference = extractVisibleMeshes3D(
         world, cascades[index], nullptr, nullptr, &lodCamera, nullptr, nullptr,
-        nullptr, nullptr, bounds, &referencePreparation,
-        &referenceViews[index], {}, {}, foliage);
+        nullptr, nullptr, bounds, &referencePreparation, &referenceViews[index],
+        {}, {}, foliage);
     const auto cached = extractVisibleMeshes3D(
         world, cascades[index], nullptr, nullptr, &lodCamera, nullptr, nullptr,
         nullptr, nullptr, bounds, &preparation, &cachedViews[index], {}, {},

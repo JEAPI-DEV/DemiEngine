@@ -4,9 +4,18 @@
 
 The [GPU foliage migration](docs/gpu-foliage-migration.md) now has a tested
 parallel-compaction path for fully distant single-surface static instance
-batches. Near/transition, shadow and canopy ownership remain explicit migration
-work. The water continuation's apparent zero fast-path counts were an opaque
+batches and eligible cascade-specific shadow casters. Static canopy transforms
+and bounds now retain their preparation across frames, while camera-dependent
+selection refreshes separately. Settled canopy voxel instances now use persistent
+GPU records and per-view compute culling/indirect submission. CPU tier partitioning
+is shared across cascades and color; near/transition geometry, aggregate decisions
+and GPU hierarchy traversal remain explicit migration work. The water continuation's apparent zero fast-path counts were an opaque
 counter overwrite; the transparent pass now preserves those measurements.
+Moving-camera follow-up fixes fractional voxel fades that became opaque and
+view-dependent entry-face normals. Alpine water now follows a descending bed
+below its banks, with continuous regional wave phases and distant wave filtering.
+The qualified 1440p Release orbit reaches 36.14 median FPS; the GPU frame is
+still 27.47 ms, so the 60 FPS target remains open.
 
 
 The experimental neural foundation is qualified on Linux/NVIDIA: ONNX Runtime owns

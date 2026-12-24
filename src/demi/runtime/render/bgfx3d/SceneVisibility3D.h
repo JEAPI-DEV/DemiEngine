@@ -75,6 +75,11 @@ struct InstanceSourceGeometry3D {
 
 class PreparedInstanceView3D;
 
+struct GpuFarSourceSelection3D {
+  const Entity *entity = nullptr;
+  float minimumDistance = 0;
+};
+
 struct SceneVisibility3D {
   std::vector<VisibleMesh3D> meshes;
   std::size_t considered = 0;
@@ -95,7 +100,7 @@ struct SceneVisibility3D {
   std::size_t scannedSources = 0;
   std::size_t shadowCandidateSources = 0;
   std::vector<FoliageVolumeDraw3D> foliageVolumes;
-  std::vector<const Entity *> gpuFarSources;
+  std::vector<GpuFarSourceSelection3D> gpuFarSources;
   std::optional<Vec3> gpuFarLodPosition;
 };
 

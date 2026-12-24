@@ -1,5 +1,6 @@
 #include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
 #include "demi/runtime/render/bgfx3d/FoliageBrickBindings3D.h"
+#include "demi/runtime/render/bgfx3d/GpuInstanceCompaction3D.h"
 #include "demi/runtime/render/bgfx3d/MeshTransform3D.h"
 #include "demi/runtime/render/bgfx3d/PrimitiveMeshFactory3D.h"
 #ifdef NDEBUG
@@ -19,7 +20,11 @@ enum class CaptureMode {
   Instanced,
   Mrt,
   Perspective,
-  AtlasRectangle
+  AtlasRectangle,
+  GpuInstanced,
+  GpuMrt,
+  EntryNormal,
+  EntryNormalOblique
 };
 
 int main() {
@@ -69,6 +74,10 @@ int main() {
   assert(redBrick.upload(redVolume, error));
   assert(redBrick.texture == brick.texture);
   assert(redBrick.atlasCoordinates != brick.atlasCoordinates);
+  auto solidVolume = volume;
+  solidVolume.cells.assign(8, 0xff00ff00U);
+  FoliageVoxelBrick3D entryBrick(atlas);
+  assert(entryBrick.upload(solidVolume, error));
   {
     FoliageBrickAtlas3D temporary(*resources);
     {
@@ -188,26 +197,67 @@ int main() {
       composeMeshTransform3D({{0, 0, 11}, {}, {2, 2, 2}}, {1, 1, 1});
   const DrawState state{
       .depthTest = DepthTest::Less, .cull = CullMode::None, .writeDepth = true};
+  GpuInstanceCompaction3D compaction(*resources);
   const auto capture = [&](CaptureMode mode) {
+    const bool analyticDepth =
+        mode == CaptureMode::Mrt || mode == CaptureMode::GpuMrt;
+    std::unique_ptr<GpuInstanceStream3D> stream;
     auto captureFrame = frame;
-    captureFrame.camera.perspective = mode == CaptureMode::Perspective;
+    const bool entryNormal = mode == CaptureMode::EntryNormal ||
+                             mode == CaptureMode::EntryNormalOblique;
+    captureFrame.camera.perspective =
+        mode == CaptureMode::Perspective || entryNormal;
+    if (mode == CaptureMode::EntryNormalOblique) {
+      captureFrame.position = {3, 0, 0};
+      const float length = std::sqrt(130.F);
+      captureFrame.forward = {-3 / length, 0, 11 / length};
+    }
     FoliageBrickBindings3D bindings(*commands, grid, ray, atlasUniform,
                                     captureFrame);
-    bindings.bind(mode == CaptureMode::AtlasRectangle ? redBrick : brick);
+    bindings.bind(
+        entryNormal ? entryBrick
+                    : (mode == CaptureMode::AtlasRectangle ? redBrick : brick));
     assert(commands->configureView3D(
         {.id = 0,
          .width = 32,
          .height = 32,
          .clearRgba = 0x0000ffffU,
+         .eye = {captureFrame.position.x, captureFrame.position.y,
+                 captureFrame.position.z},
+         .forward = {captureFrame.forward.x, captureFrame.forward.y,
+                     captureFrame.forward.z},
          .farClip = 100,
          .orthographicSize = 4,
          .perspective = captureFrame.camera.perspective,
-         .frameBuffer = mode == CaptureMode::Mrt ? mrt : target.frameBuffer,
+         .frameBuffer = analyticDepth ? mrt : target.frameBuffer,
          .sequential = true},
         error));
-    const auto &activeUniforms =
+    auto activeUniforms =
         mode == CaptureMode::Dither ? ditherUniforms : uniforms;
-    if (mode == CaptureMode::Instanced || mode == CaptureMode::Mrt) {
+    const std::array<float, 4> normalDebug{1, 0, 0, 0};
+    const std::array<float, 4> viewPosition{captureFrame.position.x,
+                                            captureFrame.position.y,
+                                            captureFrame.position.z, .01F};
+    if (entryNormal) {
+      activeUniforms[2].values = normalDebug;
+      activeUniforms[6].values = viewPosition;
+    }
+    if (mode == CaptureMode::GpuInstanced || mode == CaptureMode::GpuMrt) {
+      stream = std::make_unique<GpuInstanceStream3D>(*resources);
+      const std::array<GpuInstanceRecord3D, 2> records{
+          {{transform, {0, 0, 11, std::sqrt(3.F)}},
+           {composeMeshTransform3D({{1, 1, 11}, {}, {2, 2, 2}}, {1, 1, 1}),
+            {1, 1, 11, std::sqrt(3.F)}}}};
+      assert(stream->initialize(records, error));
+      const std::array<std::uint32_t, 4> selected{1, 0, 0, 0};
+      assert(stream->setSelection(selected, error));
+      assert(compaction.dispatch(*commands, *stream, captureFrame, {}, 0, 0,
+                                 bounds.indexCount(), 0, error));
+      assert(bounds.drawGpuInstanced(
+          bindings, 0, analyticDepth ? depthProgram : instancedProgram,
+          brick.texture, sampler, stream->instances(), stream->indirect(),
+          state, error, activeUniforms));
+    } else if (mode == CaptureMode::Instanced || mode == CaptureMode::Mrt) {
       const std::array matrices{
           transform,
           composeMeshTransform3D({{1000, 0, 11}, {}, {2, 2, 2}}, {1, 1, 1})};
@@ -224,7 +274,7 @@ int main() {
                            composeMeshTransform3D({}, {1, 1, 1}), state,
                            error));
     }
-    if (mode == CaptureMode::Mrt) {
+    if (analyticDepth) {
       assert(
           commands->copyTexture(2, linearDepth, depthStaging, 32, 32, error));
       capturedDepth = resources->readTexture(depthStaging, error);
@@ -283,6 +333,8 @@ int main() {
   assert(covered[0] > 252 && covered[1] < 3 && covered[2] < 3);
   const auto instanced = colorAt(*capture(CaptureMode::Instanced), 12, 20);
   assert(instanced[0] < 3 && instanced[1] > 252 && instanced[2] < 3);
+  const auto gpuInstanced = capture(CaptureMode::GpuInstanced);
+  assert(gpuInstanced->pixels == image->pixels);
   const auto analytic = colorAt(*capture(CaptureMode::Mrt), 12, 20);
   assert(analytic[0] < 3 && analytic[1] > 252 && analytic[2] < 3);
   for (unsigned i = 0;
@@ -295,10 +347,27 @@ int main() {
   const auto depth =
       std::to_integer<unsigned>(capturedDepth->pixels[offset]) / 255.F;
   assert(std::abs(depth - .11F) < .005F);
+  const auto gpuAnalytic = capture(CaptureMode::GpuMrt);
+  assert(gpuAnalytic->pixels == image->pixels);
+  for (unsigned attempt = 0;
+       attempt < 32 && capturedDepth->status == TextureReadbackStatus::Pending;
+       ++attempt) {
+    static_cast<void>(device.endFrame());
+  }
+  assert(capturedDepth->status == TextureReadbackStatus::Ready);
+  const auto gpuDepth =
+      std::to_integer<unsigned>(capturedDepth->pixels[offset]) / 255.F;
+  assert(std::abs(gpuDepth - depth) < .005F);
   const auto perspective = colorAt(*capture(CaptureMode::Perspective), 16, 16);
   assert(perspective[0] < 3 && perspective[1] > 252 && perspective[2] < 3);
   const auto alternate = colorAt(*capture(CaptureMode::AtlasRectangle), 12, 20);
   assert(alternate[0] > 252 && alternate[1] < 3 && alternate[2] < 3);
+  const auto entryNormal = colorAt(*capture(CaptureMode::EntryNormal), 16, 16);
+  const auto movedEntryNormal =
+      colorAt(*capture(CaptureMode::EntryNormalOblique), 16, 16);
+  assert(entryNormal[0] >= 126 && entryNormal[0] <= 129);
+  assert(entryNormal[2] < 3);
+  assert(entryNormal == movedEntryNormal);
   assert(resources->destroy(mrt));
   assert(resources->destroy(linearDepth));
   assert(resources->destroy(depthStaging));

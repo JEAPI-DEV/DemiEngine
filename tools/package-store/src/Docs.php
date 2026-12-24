@@ -113,6 +113,7 @@ final class Docs
             ]],
             ['slug' => 'networking', 'title' => 'Networking & HTTP', 'summary' => 'Host-authoritative sessions, contracts, prediction, TLS, and REST calls.', 'children' => [
                 ['slug' => 'sessions-and-contracts', 'title' => 'Sessions & contracts', 'summary' => 'Hosting, joining, authority, and messages.'],
+                ['slug' => 'multiplayer-servers-and-federation', 'title' => 'Dedicated servers & federation', 'summary' => 'demi serve, encrypted TLS lobby/mesh, DTLS gameplay, and seed/leaf routing.'],
                 ['slug' => 'prediction', 'title' => 'Prediction', 'summary' => 'Client prediction and historical queries.'],
                 ['slug' => 'http-and-tls', 'title' => 'HTTP & TLS', 'summary' => 'REST calls, HTTPS verification, and TLS sockets.'],
                 ['slug' => 'tcp-client', 'title' => 'TCP client', 'summary' => 'Non-blocking connections and binary stream operations.'],

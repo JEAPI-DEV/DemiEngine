@@ -1,8 +1,10 @@
 #include "demi/runtime/profiling/RuntimeProfiler.h"
 #include "demi/runtime/render/BgfxRenderer3D.h"
+#include "demi/runtime/render/bgfx3d/ModelLodSampling3D.h"
 #include "demi/runtime/render/bgfx3d/PreparedMeshDraw3D.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
 #include "demi/runtime/terrain/TerrainScatterBatches.h"
+#include <algorithm>
 
 namespace demi::runtime::render {
 bool BgfxRenderer3D::prepareGpuFarInstances(const World &world,
@@ -27,7 +29,7 @@ bool BgfxRenderer3D::prepareGpuFarInstances(const World &world,
       if (mesh.lowLodModel.empty() || !(mesh.lowLodDistance > 0)) {
         continue;
       }
-      const float farBegin = mesh.lowLodDistance + mesh.lowLodDistance * .15F;
+      const float farBegin = settledLowModelDistance3D(mesh, false);
       if (mesh.cullDistance > 0 && mesh.cullDistance <= farBegin) {
         continue;
       }
@@ -64,7 +66,8 @@ bool BgfxRenderer3D::submitGpuFarInstances(
     MeshSubmissionStatistics &statistics, std::string &error) {
   ProfileScope scope("Renderer3D.gpu_far.submit");
   std::size_t candidateInstances = 0;
-  for (const auto *entity : visibility.gpuFarSources) {
+  for (const auto &selection : visibility.gpuFarSources) {
+    const auto *entity = selection.entity;
     auto *stream = gpuFarInstances_.stream(entity->id);
     if (!stream) {
       error = "GPU far-instance ownership changed during a presentation";
@@ -111,7 +114,8 @@ bool BgfxRenderer3D::submitGpuFarInstances(
             commands_, entity->id, frame,
             visibility.gpuFarLodPosition.value_or(
                 frame.lodPosition.value_or(frame.position)),
-            mesh.cullDistance, indexCount, firstIndex, error)) {
+            selection.minimumDistance, mesh.cullDistance, indexCount,
+            firstIndex, error)) {
       return false;
     }
     if (!meshPbr_.prepare(material, mesh, whiteTexture_, 1.F, error)) {
@@ -131,6 +135,12 @@ bool BgfxRenderer3D::submitGpuFarInstances(
     // Visibility is GPU-owned. Do not report the allocation capacity as an
     // exact visible-copy/triangle count or synchronously read counters back.
   }
+  const auto viewPrefix =
+      "Renderer3D.gpu_far.view." + std::to_string(frame.viewId) + ".";
+  RuntimeProfiler::setGauge(viewPrefix + "sources",
+                            visibility.gpuFarSources.size());
+  RuntimeProfiler::setGauge(viewPrefix + "dispatches",
+                            visibility.gpuFarSources.size() * 3);
   if (frame.pass == BgfxCameraPass3D::Color) {
     RuntimeProfiler::setGauge("Renderer3D.gpu_far.candidate_instances",
                               candidateInstances);
@@ -138,8 +148,21 @@ bool BgfxRenderer3D::submitGpuFarInstances(
                               visibility.gpuFarSources.size());
     RuntimeProfiler::setGauge("Renderer3D.gpu_far.dispatches",
                               gpuFarInstances_.statistics().dispatches);
+    RuntimeProfiler::setGauge("Renderer3D.gpu_far.shadow_dispatches",
+                              gpuFarInstances_.statistics().shadowDispatches);
+    RuntimeProfiler::setGauge(
+        "Renderer3D.shadow_triangle_count_gpu_owned",
+        gpuFarInstances_.statistics().shadowDispatches > 0 ||
+                foliageVolumes_.statistics().gpuShadowDispatches > 0
+            ? 1
+            : 0);
     RuntimeProfiler::setGauge("Renderer3D.gpu_far.triangle_count_gpu_owned",
                               candidateInstances > 0 ? 1 : 0);
+    const bool canopyGpuOwned = std::any_of(
+        visibility.foliageVolumes.begin(), visibility.foliageVolumes.end(),
+        [](const auto &draw) { return draw.gpuInstances != nullptr; });
+    RuntimeProfiler::setGauge("Renderer3D.triangle_count_gpu_owned",
+                              candidateInstances > 0 || canopyGpuOwned ? 1 : 0);
   }
   return true;
 }

@@ -18,7 +18,12 @@ struct FoliageVolumeStatistics3D {
   std::size_t tileUploadsThisPresentation = 0;
   std::size_t tileEvictionsThisPresentation = 0;
   std::size_t selectionPreparationsThisPresentation = 0;
+  std::size_t transformPreparationsThisPresentation = 0;
   std::size_t budgetMisses = 0;
+  std::size_t tierPartitionsThisPresentation = 0;
+  std::size_t gpuBytes = 0;
+  std::size_t gpuSourceRecords = 0;
+  std::size_t gpuShadowDispatches = 0;
 };
 
 class SceneFrustum3D;

@@ -237,34 +237,34 @@
           "parameters": {
             "kind": "river",
             "level": 260,
-            "river_surface_mode": "level",
+            "river_surface_mode": "follow_bed",
             "river_width": 16,
-            "river_depth": 2,
+            "river_depth": 1.2,
             "flow_speed": 1.2,
             "river_path": [
               [
                 119600,
-                256,
+                251.735,
                 110200
               ],
               [
                 119850,
-                256,
+                251.427,
                 110380
               ],
               [
                 120100,
-                256,
+                251.165,
                 110300
               ],
               [
                 120350,
-                256,
+                250.887,
                 110180
               ],
               [
                 120600,
-                256,
+                250.61,
                 110300
               ]
             ],

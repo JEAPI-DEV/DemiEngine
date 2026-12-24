@@ -1,18 +1,23 @@
 #include "demi/runtime/profiling/RuntimeProfiler.h"
 #include "demi/runtime/render/BgfxRenderer3D.h"
 #include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
+#include "demi/runtime/render/bgfx3d/FoliageVolumeRenderer3D.h"
 #include "demi/runtime/render/bgfx3d/GpuFarInstanceSources3D.h"
 #include "demi/runtime/render/bgfx3d/GpuMesh3D.h"
 #include "demi/runtime/render/bgfx3d/MeshTransform3D.h"
+#include "demi/runtime/render/bgfx3d/ModelLodSampling3D.h"
 #include "demi/runtime/render/bgfx3d/SceneVisibility3D.h"
 #include "demi/runtime/terrain/TerrainGraphExecutor.h"
+#include "demi/runtime/terrain/TerrainScatterBatches.h"
 #include "demi/runtime/terrain/TerrainWaterMesh.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <thread>
 
@@ -89,7 +94,7 @@ struct Fixture {
   void configure(const BgfxCameraFrame3D &frame) {
     values[6] = {frame.position.x, frame.position.y, frame.position.z, 0};
     assert(commands->configureView3D(
-        {.id = 0,
+        {.id = frame.viewId,
          .width = 64,
          .height = 64,
          .clearRgba = 0x0000ffffU,
@@ -101,7 +106,8 @@ struct Fixture {
          .farClip = frame.camera.farClip,
          .orthographicSize = frame.camera.orthographicSize,
          .perspective = frame.camera.perspective,
-         .frameBuffer = target.frameBuffer,
+         .frameBuffer =
+             frame.frameBuffer ? frame.frameBuffer : target.frameBuffer,
          .sequential = true},
         error));
   }
@@ -131,11 +137,17 @@ std::vector<GpuInstanceRecord3D> records(std::size_t count, Vec3 origin) {
 void compare(Fixture &fixture, GpuInstanceCompaction3D &compaction,
              std::span<const GpuInstanceRecord3D> source,
              BgfxCameraFrame3D frame, float minimumDistance,
-             float maximumDistance, std::optional<Vec3> lodOverride = {}) {
+             float maximumDistance, std::optional<Vec3> lodOverride = {},
+             std::span<const std::uint32_t> selection = {}) {
   SceneFrustum3D frustum(frame);
   const auto lodPosition = lodOverride.value_or(frame.position);
   std::vector<std::array<float, 16>> reference;
-  for (const auto &record : source) {
+  for (std::size_t index = 0; index < source.size(); ++index) {
+    if (!selection.empty() &&
+        (selection[index / 32] & (std::uint32_t{1} << (index % 32))) == 0) {
+      continue;
+    }
+    const auto &record = source[index];
     const float x = record.transform[12] - lodPosition.x;
     const float y = record.transform[13] - lodPosition.y;
     const float z = record.transform[14] - lodPosition.z;
@@ -164,6 +176,9 @@ void compare(Fixture &fixture, GpuInstanceCompaction3D &compaction,
   const auto expected = fixture.read();
   GpuInstanceStream3D stream(*fixture.resources);
   assert(stream.initialize(source, fixture.error));
+  if (!selection.empty()) {
+    assert(stream.setSelection(selection, fixture.error));
+  }
   fixture.configure(frame);
   assert(compaction.dispatch(*fixture.commands, stream, frame, lodPosition,
                              minimumDistance, maximumDistance, 6, 0,
@@ -184,6 +199,258 @@ void compare(Fixture &fixture, GpuInstanceCompaction3D &compaction,
     assert(false);
   }
 }
+void cascadesShareOneGpuStream(Fixture &fixture,
+                               GpuInstanceCompaction3D &compaction,
+                               bool changingTierMasks = false) {
+  const auto source = records(4093, {});
+  std::array<BgfxCameraFrame3D, 4> frames;
+  std::array<std::vector<std::uint32_t>, 4> masks;
+  for (std::size_t view = 0; view < masks.size(); ++view) {
+    masks[view].assign(((source.size() + 127) / 128) * 4, 0);
+    for (std::size_t index = view; index < source.size(); index += 4) {
+      masks[view][index / 32] |= std::uint32_t{1} << (index % 32);
+    }
+  }
+  std::array<std::vector<std::byte>, 4> expected;
+  std::array<RenderTargetHandles, 4> targets;
+  std::array<TextureHandle, 4> staging;
+  std::array<std::shared_ptr<TextureReadback>, 4> images;
+  const DrawState state{.depthTest = DepthTest::Less,
+                        .cull = CullMode::None,
+                        .writeDepth = true,
+                        .multisampling = false};
+  for (std::size_t cascade = 0; cascade < frames.size(); ++cascade) {
+    auto &frame = frames[cascade];
+    frame.viewportWidth = frame.viewportHeight = 64;
+    frame.camera.perspective = false;
+    frame.camera.orthographicSize = 24.F + float(cascade) * 12.F;
+    frame.camera.farClip = 100;
+    frame.pass = BgfxCameraPass3D::Shadow;
+    frame.shadowCasterHull.count = 2;
+    frame.shadowCasterHull.planes[0] = {1, 0, 0, 4.F + float(cascade) * 3.F};
+    frame.shadowCasterHull.planes[1] = {0, 1, 0, 8.F + float(cascade) * 2.F};
+    const auto minimum = float(cascade) * 9.F;
+    SceneFrustum3D frustum(frame);
+    std::vector<std::array<float, 16>> reference;
+    for (std::size_t index = 0; index < source.size(); ++index) {
+      if (changingTierMasks && (masks[cascade][index / 32] &
+                                (std::uint32_t{1} << (index % 32))) == 0) {
+        continue;
+      }
+      const auto &record = source[index];
+      const Vec3 root{record.transform[12], record.transform[13],
+                      record.transform[14]};
+      const auto squared = root.x * root.x + root.y * root.y + root.z * root.z;
+      if (squared >= minimum * minimum &&
+          frustum.visibleSphere(
+              {record.bounds[0], record.bounds[1], record.bounds[2]},
+              record.bounds[3])) {
+        reference.push_back(record.transform);
+      }
+    }
+    fixture.configure(frame);
+    if (!reference.empty()) {
+      assert(fixture.mesh->drawInstanced(
+          *fixture.commands, 0, fixture.program, fixture.white, fixture.sampler,
+          reference, state, fixture.error, fixture.uniforms));
+    }
+    expected[cascade] = fixture.read();
+    targets[cascade] = fixture.resources->createRenderTarget(
+        {.width = 64, .height = 64}, fixture.error);
+    staging[cascade] = fixture.resources->createTexture(
+        {.width = 64, .height = 64, .blitDestination = true, .readback = true},
+        fixture.error);
+    assert(targets[cascade].frameBuffer && staging[cascade]);
+  }
+  GpuInstanceStream3D stream(*fixture.resources);
+  assert(stream.initialize(source, fixture.error));
+  // Queue all four compute/draw/copy views before advancing the frame. The
+  // same counter, compacted records and indirect command are reused on-device.
+  for (std::size_t cascade = 0; cascade < frames.size(); ++cascade) {
+    auto frame = frames[cascade];
+    frame.viewId = std::uint16_t(cascade * 2);
+    frame.frameBuffer = targets[cascade].frameBuffer;
+    fixture.configure(frame);
+    if (changingTierMasks) {
+      assert(stream.setSelection(masks[cascade], fixture.error));
+      // Identical ownership retains its immutable buffer.
+      assert(stream.setSelection(masks[cascade], fixture.error));
+    }
+    assert(compaction.dispatch(*fixture.commands, stream, frame, {},
+                               float(cascade) * 9.F, 0, 6, 0, fixture.error));
+    assert(fixture.mesh->drawGpuInstanced(
+        *fixture.commands, frame.viewId, fixture.program, fixture.white,
+        fixture.sampler, stream.instances(), stream.indirect(), state,
+        fixture.error, fixture.uniforms));
+    assert(
+        fixture.commands->copyTexture(frame.viewId + 1, targets[cascade].color,
+                                      staging[cascade], 64, 64, fixture.error));
+    images[cascade] =
+        fixture.resources->readTexture(staging[cascade], fixture.error);
+    assert(images[cascade]);
+  }
+  for (unsigned attempt = 0; attempt < 32; ++attempt) {
+    static_cast<void>(fixture.device.endFrame());
+    if (std::all_of(images.begin(), images.end(), [](const auto &image) {
+          return image->status == TextureReadbackStatus::Ready;
+        })) {
+      break;
+    }
+  }
+  for (std::size_t cascade = 0; cascade < frames.size(); ++cascade) {
+    assert(images[cascade]->status == TextureReadbackStatus::Ready);
+    assert(images[cascade]->pixels == expected[cascade]);
+    assert(fixture.resources->destroy(targets[cascade].frameBuffer));
+    assert(fixture.resources->destroy(targets[cascade].depth));
+    assert(fixture.resources->destroy(targets[cascade].color));
+    assert(fixture.resources->destroy(staging[cascade]));
+  }
+}
+
+void canopyVoxelParity(Fixture &fixture) {
+  JobSystem jobs(1);
+  const char *configured = std::getenv("DEMI_GPU_FOLIAGE_CULL");
+  const std::optional<std::string> previous =
+      configured ? std::optional<std::string>(configured) : std::nullopt;
+  setenv("DEMI_GPU_FOLIAGE_CULL", "0", 1);
+  FoliageVolumeRenderer3D cpu(*fixture.resources, jobs);
+  setenv("DEMI_GPU_FOLIAGE_CULL", "1", 1);
+  const char *shadowSetting = std::getenv("DEMI_GPU_SHADOW_CULL");
+  const std::optional<std::string> previousShadow =
+      shadowSetting ? std::optional<std::string>(shadowSetting) : std::nullopt;
+  setenv("DEMI_GPU_SHADOW_CULL", "1", 1);
+  FoliageVolumeRenderer3D gpu(*fixture.resources, jobs);
+  setenv("DEMI_GPU_SHADOW_CULL", "0", 1);
+  FoliageVolumeRenderer3D shadowFallback(*fixture.resources, jobs);
+  if (previousShadow) {
+    setenv("DEMI_GPU_SHADOW_CULL", previousShadow->c_str(), 1);
+  } else {
+    unsetenv("DEMI_GPU_SHADOW_CULL");
+  }
+  if (previous) {
+    setenv("DEMI_GPU_FOLIAGE_CULL", previous->c_str(), 1);
+  } else {
+    unsetenv("DEMI_GPU_FOLIAGE_CULL");
+  }
+  auto volume = std::make_shared<FoliageVoxelVolume3D>();
+  volume->bounds = {{0, 0, 0}, {2, 2, 2}};
+  volume->cellSize = 1;
+  volume->geometricError = .001F;
+  volume->dimensions = {2, 2, 2};
+  volume->cells = {0, 0, 0, 0, 0xff00ff00U, 0xff00ff00U, 0xff00ff00U, 0};
+  World world;
+  Entity entity;
+  entity.id = "canopy-parity";
+  entity.setComponent(Transform3DComponent{});
+  entity.setComponent(TerrainScatterBatch{.hierarchical = true});
+  entity.setComponent(MeshRendererComponent{.model = "asset://test/tree"});
+  MeshInstances3DComponent copies;
+  // Below the aggregate threshold; asymmetric bounds, rotation, scale and
+  // copies outside the view exercise the real voxel-box record construction.
+  for (unsigned index = 0; index < 7; ++index) {
+    copies.setTransform(std::to_string(index),
+                        {.position = {float(index) * 6 - 12, -1, 10},
+                         .rotation = {0, float(index) * 11, 0},
+                         .scale = {1, 1 + float(index) * .1F, 1}});
+  }
+  entity.setComponent(std::move(copies));
+  world.entities.push_back(std::move(entity));
+  BgfxCameraFrame3D main;
+  main.viewportWidth = main.viewportHeight = 64;
+  main.camera.perspective = false;
+  main.camera.orthographicSize = 32;
+  main.camera.farClip = 100;
+  const auto capture = [&](FoliageVolumeRenderer3D &renderer,
+                           const BgfxCameraFrame3D &frame,
+                           WorldTransform3D owner, bool accelerated) {
+    MeshInstancePreparation3D preparation;
+    std::vector<std::size_t> ordinary;
+    std::vector<FoliageVolumeDraw3D> draws;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    for (;;) {
+      preparation.reset();
+      assert(renderer.beginPresentation(
+          world, preparation.worldSources(world),
+          [&](std::string_view) { return volume; }, fixture.error));
+      if (renderer.select(world.entities.front(), owner, frame, main, ordinary,
+                          draws)) {
+        break;
+      }
+      assert(std::chrono::steady_clock::now() < deadline);
+      static_cast<void>(fixture.device.endFrame());
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    assert(ordinary.empty());
+    if (accelerated) {
+      assert(draws.size() == 1 && draws.front().gpuInstances);
+    } else {
+      assert(std::none_of(draws.begin(), draws.end(), [](const auto &draw) {
+        return draw.gpuInstances != nullptr;
+      }));
+    }
+    fixture.configure(frame);
+    std::uint32_t drawCount = 0;
+    std::uint32_t triangles = 0;
+    assert(renderer.submit(draws, *fixture.commands, frame, fixture.sampler,
+                           fixture.uniforms, drawCount, triangles,
+                           fixture.error));
+    return fixture.read();
+  };
+  const auto compareCanopy = [&](const BgfxCameraFrame3D &frame,
+                                 WorldTransform3D owner) {
+    const auto expected = capture(cpu, frame, owner, false);
+    const auto actual = capture(gpu, frame, owner, true);
+    assert(actual == expected);
+    // Reject a vacuous parity result from accidentally drawing no foliage.
+    std::size_t green = 0;
+    for (std::size_t pixel = 0; pixel < actual.size(); pixel += 4) {
+      green += std::to_integer<unsigned>(actual[pixel + 1]) > 32;
+    }
+    assert(green > 0);
+  };
+  compareCanopy(main, {});
+  auto perspective = main;
+  perspective.camera.perspective = true;
+  compareCanopy(perspective, {});
+  auto translated = main;
+  translated.position = {10000, 500, 20000};
+  compareCanopy(translated, {.position = translated.position});
+  auto shadow = main;
+  shadow.pass = BgfxCameraPass3D::Shadow;
+  shadow.shadowCasterHull.count = 1;
+  shadow.shadowCasterHull.planes[0] = {1, 0, 0, 4};
+  compareCanopy(shadow, {});
+  assert(capture(cpu, shadow, {}, false) ==
+         capture(shadowFallback, shadow, {}, false));
+  assert(capture(cpu, main, {}, false) ==
+         capture(shadowFallback, main, {}, true));
+  assert(shadowFallback.statistics().gpuShadowDispatches == 0);
+  // Retained source records must be rebuilt when owner or mesh dimensions
+  // change, even though neither changes the authored instance revision.
+  compareCanopy(main, {.position = {2, 1, 0}, .rotation = {0, 7, 0}});
+  world.entities.front().component<MeshRendererComponent>()->size = {2, 1, 1};
+  compareCanopy(main, {});
+  world.entities.front().component<MeshRendererComponent>()->cullDistance = 16;
+  compareCanopy(main, {});
+  world.entities.front().component<MeshInstances3DComponent>()->eraseTransform(
+      "0");
+  compareCanopy(main, {});
+  auto outsideCell = main;
+  outsideCell.position.x = 1000;
+  std::vector<std::size_t> ordinary;
+  std::vector<FoliageVolumeDraw3D> draws;
+  assert(gpu.select(world.entities.front(), {}, outsideCell, main, ordinary,
+                    draws));
+  assert(ordinary.empty() && draws.empty());
+  world.entities.clear();
+  MeshInstancePreparation3D emptyPreparation;
+  assert(gpu.beginPresentation(
+      world, emptyPreparation.worldSources(world),
+      [&](std::string_view) { return volume; }, fixture.error));
+  assert(gpu.statistics().gpuBytes == 0);
+}
+
 void lifetime(Fixture &fixture) {
   JobSystem jobs(1);
   GpuFarInstanceSources3D cache(*fixture.resources, jobs);
@@ -299,6 +566,7 @@ void waterPreservesOpaquePassCounters(Fixture &fixture) {
 } // namespace
 int main() {
   Fixture fixture;
+  canopyVoxelParity(fixture);
   GpuInstanceCompaction3D compaction(*fixture.resources);
   assert(compaction.supported());
   BgfxCameraFrame3D frame;
@@ -339,6 +607,59 @@ int main() {
                    {0, 0, 10, 1}};
   frame.position = {};
   compare(fixture, compaction, source, frame, 0, 0);
+  std::vector<std::uint32_t> selection(((source.size() + 127) / 128) * 4, 0);
+  compare(fixture, compaction, source, frame, 0, 0, {}, selection);
+  selection[128 / 32] = 1;
+  compare(fixture, compaction, source, frame, 0, 0, {}, selection);
+  selection[128 / 32] = 0;
+  selection[0] = 1;
+  compare(fixture, compaction, source, frame, 0, 0, {}, selection);
+
+  // Camera-relative outward hulls tighten each cascade independently. The
+  // raster reference uses the same receiver-hull contract as source extraction.
+  frame.camera.perspective = false;
+  frame.camera.orthographicSize = 64;
+  source = records(4093, {});
+  frame.pass = BgfxCameraPass3D::Shadow;
+  frame.shadowCasterHull.origin = {0, 0, 0};
+  frame.shadowCasterHull.planes[0] = {1, 0, 0, 8};
+  frame.shadowCasterHull.planes[1] = {-1, 0, 0, 12};
+  frame.shadowCasterHull.planes[2] = {0, 1, 0, 6};
+  frame.shadowCasterHull.planes[3] = {0, -1, 0, 10};
+  frame.shadowCasterHull.count = 4;
+  compare(fixture, compaction, source, frame, 0, 0);
+  frame.shadowCasterHull.planes[0][3] = -100;
+  compare(fixture, compaction, source, frame, 0, 0);
+  frame.shadowCasterHull.planes[0][3] = 8;
+  frame.position = {10000, 500, 20000};
+  frame.shadowCasterHull.origin = {10000, 500, 20000};
+  source = records(4093, frame.position);
+  compare(fixture, compaction, source, frame, 0, 0);
+  const auto mainPosition = frame.position;
+  frame.position.z -= 20;
+  compare(fixture, compaction, source, frame, 15.123F, 35.789F, mainPosition);
+  // Later views must not retain hull planes from a preceding cascade.
+  frame.shadowCasterHull.count = 0;
+  compare(fixture, compaction, source, frame, 0, 0);
+
+  MeshRendererComponent policy;
+  policy.mediumLodModel = "medium";
+  policy.lowLodModel = "low";
+  policy.mediumLodDistance = 30;
+  policy.lowLodDistance = 100;
+  for (const float floor :
+       {0.F, 50.F, 100.F, 120.F, std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::quiet_NaN()}) {
+    const auto boundary = settledLowModelDistance3D(policy, true, floor);
+    for (const float distance : {0.F, 30.F, 99.F, 100.F, 103.F, 120.F, 700.F}) {
+      const auto selected =
+          selectModelLodGeometry3D(policy, {0, 0, distance}, {}, false, floor);
+      assert((distance >= boundary) == (selected.level == 2));
+    }
+  }
+  assert(settledLowModelDistance3D(policy, false) == 115.F);
+  cascadesShareOneGpuStream(fixture, compaction);
+  cascadesShareOneGpuStream(fixture, compaction, true);
   lifetime(fixture);
   waterPreservesOpaquePassCounters(fixture);
   std::cout << "PASS: parallel GPU compaction matches CPU pixels and "

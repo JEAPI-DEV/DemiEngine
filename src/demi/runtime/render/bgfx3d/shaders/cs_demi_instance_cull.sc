@@ -2,6 +2,7 @@
 
 // Immutable source: four matrix columns and a world-space bounding sphere.
 BUFFER_RO(sourceRecords, vec4, 0);
+BUFFER_RO(selectionWords, uint, 1);
 BUFFER_WO(visibleRecords, vec4, 2);
 BUFFER_RW(instanceCounter, uint, 3);
 
@@ -11,10 +12,13 @@ uniform vec4 u_cullParams;
 uniform vec4 u_cullPlanes[6];
 // W selects the exact renderer projection test instead of generic planes.
 uniform vec4 u_cullCamera;
+// XYZ is the independent LOD origin; W enables the source ownership mask.
 uniform vec4 u_cullLodPosition;
 // Forward/near, right/half-width, up/half-height,
 // far/perspective/horizontal-radius-scale/vertical-radius-scale.
 uniform vec4 u_cullView[4];
+uniform vec4 u_cullHullOrigin;
+uniform vec4 u_cullHullPlanes[8];
 
 SHARED uint s_visibleCount;
 SHARED uint s_outputBase;
@@ -31,6 +35,10 @@ void main()
 
     uint index = gl_GlobalInvocationID.x;
     bool visible = index < uint(u_cullParams.x);
+    if (visible && u_cullLodPosition.w > 0.5)
+    {
+        visible = (selectionWords[index / 32u] & (1u << (index % 32u))) != 0u;
+    }
     uint source = index * 5u;
     if (visible)
     {
@@ -63,6 +71,20 @@ void main()
                     vec4 plane = u_cullPlanes[planeIndex];
                     visible = dot(plane.xyz, bounds.xyz) + plane.w >= -bounds.w;
                 }
+            }
+            // Receiver hulls use outward camera-relative planes. Float GPU
+            // arithmetic needs a conservative tolerance versus the CPU's
+            // double-intermediate test, especially on translated worlds.
+            for (int planeIndex = 0; planeIndex < int(u_cullHullOrigin.w) && visible; ++planeIndex)
+            {
+                vec4 plane = u_cullHullPlanes[planeIndex];
+                vec3 relative = bounds.xyz - u_cullHullOrigin.xyz;
+                float distance = dot(plane.xyz, relative);
+                float radiusMargin = bounds.w * 1.0000009536743164;
+                float roundoff = 0.0000009536743164 *
+                    (dot(abs(plane.xyz), abs(bounds.xyz) + abs(u_cullHullOrigin.xyz)) +
+                     abs(plane.w) + bounds.w + 1.0);
+                visible = distance <= plane.w + radiusMargin + roundoff;
             }
         }
     }

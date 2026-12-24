@@ -2,6 +2,7 @@
 #include "demi/runtime/render/backend/RenderCommands.h"
 #include "demi/runtime/render/bgfx3d/PostProcessRenderer3D.h"
 #include "demi/runtime/render/bgfx3d/WaterSurfaceRenderer3D.h"
+#include "demi/runtime/render/bgfx3d/WaterWavePhase3D.h"
 #include "demi/runtime/scene/components/3dcomponents/MeshRendererComponent.h"
 #include "demi/runtime/terrain/TerrainGraphExecutor.h"
 #include "demi/runtime/terrain/TerrainWaterMesh.h"
@@ -34,7 +35,23 @@ float smoothstep(float lower, float upper, float value) {
 }
 #include "demi/runtime/render/bgfx3d/shaders/demi_water_optics.sh"
 
+void regionalWavePhasesMeetAtPatchEdges() {
+  const float wavelength = 3.2F;
+  const auto left = waterWavePhaseOffsets3D({120000, 110000}, wavelength);
+  const auto right = waterWavePhaseOffsets3D({120064, 110000}, wavelength);
+  const double frequency = 2 * std::numbers::pi_v<double> / wavelength;
+  assert(std::abs(std::cos(64 * frequency + left[0]) - std::cos(right[0])) <
+         .000001);
+  assert(std::abs(std::cos(64 * .6 * frequency * 1.73 + left[1]) -
+                  std::cos(right[1])) < .000001);
+}
+
 void opticsRespectDepthAndGrazingAngles() {
+  assert(waterWaveVisibility(0) == 1);
+  assert(waterWaveVisibility(1) == 1);
+  assert(waterWaveVisibility(2) > 0 && waterWaveVisibility(2) < 1);
+  assert(waterWaveVisibility(4) == 0);
+  assert(waterWaveVisibility(1000) == 0);
   assert(waterDepthContribution(0, 3) == 1);
   assert(std::abs(waterDepthContribution(3, 3) - std::exp(-1.0F)) < 0.000001F);
   assert(waterDepthContribution(6, 3) < waterDepthContribution(3, 3));
@@ -146,6 +163,7 @@ Entity preparedWater() {
   source->graphArtifacts = artifacts;
   Entity entity;
   entity.id = "terrain/__water/lake";
+  source->projectionOrigin = {1234, 5678};
   MeshRendererComponent mesh;
   mesh.vertices = surface.vertices;
   mesh.normals = surface.normals;
@@ -181,6 +199,11 @@ void capturedWaterRetainsGeometryAndPassState(GpuResources &resources) {
   assert(commands.draws.size() == 1);
   const auto before = commands.draws.back();
   assert(before.vertices.count == 3 && before.indices.count == 3);
+  const auto phase = waterWavePhaseOffsets3D(
+      {1234, 5678},
+      entity.component<terrain_detail::TerrainGeneratedWaterSurface>()
+          ->appearance.waveLength);
+  assert(before.values[2][3] == phase[0] && before.values[3][3] == phase[1]);
   assert(before.state.blend == BlendMode::Opaque);
   assert(before.state.depthTest == DepthTest::Less && !before.state.writeDepth);
   assert(before.state.multisampling && before.state.cull == CullMode::None);
@@ -249,6 +272,7 @@ void underwaterPostProcessingHasExplicitViewsAndNeutralAboveWaterState(
 } // namespace
 
 int main() {
+  regionalWavePhasesMeetAtPatchEdges();
   opticsRespectDepthAndGrazingAngles();
   contactCoverageUsesOnlyThePixelDepthFootprint();
   BgfxGraphicsDevice graphics;

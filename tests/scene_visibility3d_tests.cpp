@@ -93,7 +93,7 @@ void gpuFarOwnershipKeepsCpuNearCopiesAndCachedOwnership() {
   };
   const auto first = extract(true);
   assert(first.gpuFarSources.size() == 1);
-  assert(first.gpuFarSources.front()->id == "gpu-source");
+  assert(first.gpuFarSources.front().entity->id == "gpu-source");
   assert(first.gpuFarLodPosition && first.gpuFarLodPosition->z == 0);
   assert(first.meshes.size() == 79);
   for (const auto &draw : first.meshes) {
@@ -107,6 +107,24 @@ void gpuFarOwnershipKeepsCpuNearCopiesAndCachedOwnership() {
   const auto cpu = extract(false);
   assert(cpu.gpuFarSources.empty());
   assert(cpu.meshes.size() == 256);
+  views.reset();
+  frame.pass = BgfxCameraPass3D::Shadow;
+  frame.shadowModelLodDistanceFloor = 0;
+  const auto extractShadow = [&] {
+    return extractVisibleMeshes3D(world, frame, nullptr, nullptr, nullptr,
+        nullptr, nullptr, nullptr, nullptr, {}, &preparation, &views, {}, {}, {}, nullptr,
+        [&](const Entity &) -> std::optional<float> {
+          return frame.shadowModelLodDistanceFloor >= 80 ? 0.F : 80.F;
+        });
+  };
+  const auto detailedShadow = extractShadow();
+  assert(detailedShadow.meshes.size() == 79);
+  frame.shadowModelLodDistanceFloor = 100;
+  const auto coarseShadow = extractShadow();
+  assert(coarseShadow.meshes.empty());
+  assert(coarseShadow.instanceSourcesReused == 0);
+  assert(coarseShadow.gpuFarSources.size() == 1);
+  assert(coarseShadow.gpuFarSources.front().minimumDistance == 0);
 }
 
 void retainedSourcesObserveComponentReplacement() {

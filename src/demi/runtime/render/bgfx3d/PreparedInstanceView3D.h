@@ -38,6 +38,7 @@ private:
     std::string cameraId;
     std::string renderMask;
     std::array<float, 16> projectionAndPose{};
+    float shadowLodFloor = 0;
     std::array<std::uint16_t, 4> viewport{};
     bool perspective = true;
     ShadowCasterHull3D shadowCasterHull;

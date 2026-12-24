@@ -1,5 +1,6 @@
 #include "demi/runtime/render/bgfx3d/WaterSurfaceRenderer3D.h"
 #include "demi/runtime/math/VectorMath.h"
+#include "demi/runtime/render/bgfx3d/WaterWavePhase3D.h"
 
 #include "demi/runtime/render/backend/ImageColorSpace.h"
 #include "demi/runtime/render/backend/RenderCommands.h"
@@ -272,11 +273,13 @@ bool WaterSurfaceRenderer3D::draw(std::span<const VisibleMesh3D> surfaces,
     const auto localCamera = inverseTransformPoint3D(transform, frame.position);
     const auto localForward = inverseTransformVector3D(transform, forward);
     const auto &appearance = water->appearance;
+    const auto phases = waterWavePhaseOffsets3D(
+        water->sourceField->projectionOrigin, appearance.waveLength);
     const std::array<std::array<float, 4>, uniformNames.size()> values{
         {{frame.position.x, frame.position.y, frame.position.z, 0},
          {forward.x, forward.y, forward.z, frame.camera.farClip},
-         {right.x, right.y, right.z, 0},
-         {up.x, up.y, up.z, 0},
+         {right.x, right.y, right.z, phases[0]},
+         {up.x, up.y, up.z, phases[1]},
          {1.0F / capture.width, 1.0F / capture.height,
           capture.originBottomLeft ? 1.0F : 0.0F,
           environmentPanorama ? 1.0F : 0.0F},

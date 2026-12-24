@@ -66,6 +66,12 @@ def summarize(frame_rows: collections.defaultdict[int, dict[str, float]]) -> dic
             "Renderer3D.gpu_far.uploaded_records", "Renderer3D.gpu_far.gpu_bytes",
             "Renderer3D.gpu_far.dispatches", "Renderer3D.gpu_far.candidate_instances",
             "Renderer3D.gpu_far.sources_submitted",
+            "Renderer3D.foliage.gpu_voxel_candidates",
+            "Renderer3D.foliage.gpu_voxel_sources",
+            "Renderer3D.foliage.gpu_shadow_dispatches",
+            "Renderer3D.foliage.gpu_source_records",
+            "Renderer3D.foliage.gpu_bytes",
+            "Renderer3D.foliage.tier_partitions",
         ):
             values = sorted(v[scope] for _, v in entries if scope in v)
             if values:
@@ -110,6 +116,10 @@ def summarize(frame_rows: collections.defaultdict[int, dict[str, float]]) -> dic
                          "gpu_bytes", "dispatches", "candidate_instances", "sources_submitted")
         },
         "foliage_maxima": {
+            "gpu_voxel_candidates": maximum("Renderer3D.foliage.gpu_voxel_candidates"),
+            "gpu_voxel_sources": maximum("Renderer3D.foliage.gpu_voxel_sources"),
+            "gpu_shadow_dispatches": maximum("Renderer3D.foliage.gpu_shadow_dispatches"),
+            "gpu_bytes": maximum("Renderer3D.foliage.gpu_bytes"),
             "ready_sources": maximum("Renderer3D.foliage.ready_sources"),
             "total_tiles": maximum("Renderer3D.foliage.total_tiles"),
             "uploaded_tiles": maximum("Renderer3D.foliage.uploaded_tiles"),

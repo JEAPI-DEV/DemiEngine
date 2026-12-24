@@ -26,7 +26,12 @@ vec4 traceFoliageVolume(vec3 origin, vec3 target, vec3 axisX, vec3 axisY,
     vec3 delta = abs(inverseRay) / u_foliageGrid.xyz;
     vec3 nextBoundary = (cell + step(vec3(0.0), ray)) / u_foliageGrid.xyz;
     vec3 nextDistance = (nextBoundary - origin) * inverseRay;
-    vec3 localNormal = -ray;
+    // If the first cell is occupied, the hit is on the entry slab. Using
+    // -ray here made that cell's lighting follow the camera as it moved.
+    vec3 localNormal = entering.x >= entering.y && entering.x >= entering.z
+        ? vec3(-directionSign.x, 0.0, 0.0)
+        : (entering.y >= entering.z ? vec3(0.0, -directionSign.y, 0.0)
+                                   : vec3(0.0, 0.0, -directionSign.z));
     // At most Nx+Ny+Nz cells can be crossed in a brick (each axis <= 64).
     for (int iteration = 0; iteration < 192; ++iteration)
     {

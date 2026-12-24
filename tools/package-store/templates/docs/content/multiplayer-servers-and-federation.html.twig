@@ -1,0 +1,55 @@
+<h1>Dedicated servers &amp; node federation</h1>
+<p>Multiplayer games that outgrow a player-hosted session need a process that stays online: a <strong>dedicated server</strong>. This page explains how <code>demi serve</code> runs one, how the engine's encrypted transports fit together, and how the <code>Empires</code> and <code>Empires-Server-Node</code> examples implement a lobby, authoritative matches, and seed/leaf node routing.</p>
+
+<h2>Running a dedicated server</h2>
+<p><code>demi serve</code> runs the same project data and Lua gameplay without a window. With no <code>--max-frames</code> and no E2E tests it runs until stopped:</p>
+<pre><code>demi serve --project examples/Empires-Server-Node</code></pre>
+<p>A serve target executes the project's main scene and every <code>LuaScript</code> it declares. A typical headless server scene has one entity with a <code>LuaScript</code>; that script owns network listeners and implements <code>on_start</code>, <code>on_fixed_update</code> and <code>on_update</code>. <code>minimal_2d_android_server</code> is the minimal example; <code>Empires-Server-Node</code> is the complete example.</p>
+
+<h2>Encrypted traffic is mandatory in the Empires examples</h2>
+<p>DemiEngine provides two encrypted transports for server code:</p>
+<ul>
+  <li><code>demi.network.tls.server</code> and <code>demi.network.tls.client</code> — length-framed TLS streams used for the lobby, matchmaking, and node-to-node mesh links.</li>
+  <li><code>demi.network</code> with <code>Network.host_dtls</code> and <code>Network.connect_dtls</code> — encrypted UDP gameplay.</li>
+</ul>
+<p>The Empires examples never call the plaintext <code>Network.host</code> / <code>Network.connect</code> functions. The server refuses to start when its certificate or key is missing, and the client disconnects if <code>Network.is_secure()</code> is false after a DTLS connect. Certificates are supplied by the operator and are ignored by git (<code>*.crt</code>, <code>*.key</code>); both example projects include <code>scripts/generate-dev-certs.sh</code> for local development.</p>
+
+<h2>Standalone node</h2>
+<p>With no <code>EMPIRE_SEED_HOST</code>, <code>Empires-Server-Node</code> is a complete standalone server: one TLS listener (default TCP <code>39430</code>) for the lobby and one DTLS listener (default UDP <code>39431</code>) for gameplay. Lobbies can be created, listed, joined with an optional password, and started. If a match starts with one human player, the server adds an AI opponent so a player can still reach the map.</p>
+
+<h2>Seed and leaf federation</h2>
+<p>A seed node accepts leaf registrations over TLS and routes lobby requests between nodes, so players only need one address to browse and join lobbies hosted anywhere in the cluster:</p>
+<pre><code># Seed: lobby TLS 39430, gameplay DTLS 39431
+EMPIRE_NODE_ID=seed-1 EMPIRE_NODE_NAME="Seed Node" \
+EMPIRE_LOBBY_PORT=39430 EMPIRE_GAME_PORT=39431 \
+  demi serve --project examples/Empires-Server-Node
+
+# Leaf: registers with the seed; lobby TLS 39432, gameplay DTLS 39433
+EMPIRE_NODE_ID=leaf-1 EMPIRE_NODE_NAME="Leaf Node" \
+EMPIRE_LOBBY_PORT=39432 EMPIRE_GAME_PORT=39433 \
+EMPIRE_SEED_HOST=127.0.0.1 EMPIRE_SEED_PORT=39430 \
+  demi serve --project examples/Empires-Server-Node</code></pre>
+<ul>
+  <li><strong>Registration:</strong> a leaf sends <code>node_register</code> and receives <code>node_welcome</code>. An optional shared <code>EMPIRE_MESH_TOKEN</code> can be required.</li>
+  <li><strong>Discovery:</strong> a leaf pushes <code>node_lobby_report</code> with its local waiting lobbies; the seed merges them into <code>list_lobbies</code> results with <code>node_id</code>, <code>node_name</code>, <code>node_host</code>, and <code>game_port</code>.</li>
+  <li><strong>Routing:</strong> <code>create_lobby</code> with <code>node_id = "leaf-1"</code> is forwarded to the leaf as <code>mesh_create_lobby</code>. <code>join_lobby</code> is routed by the composite UID <code>node_id:lobby_id</code> through <code>mesh_join_lobby</code>; the owning node validates the password and issues the one-time admission token.</li>
+  <li><strong>Gameplay:</strong> the client connects DTLS directly to the admitted lobby's owning node using the advertised host and game port.</li>
+  <li><strong>Failure handling:</strong> when a leaf disconnects its lobbies disappear and pending routed requests fail with <code>node_offline</code>. A seed with zero leaves behaves exactly like a standalone node.</li>
+</ul>
+
+<h2>Protocol layers</h2>
+<p>Lobby and mesh messages are JSON envelopes created with <code>Network.encode</code> and <code>Network.decode</code>. Admission uses one-time random tokens from <code>Crypto.random_token</code>; private lobby passwords use PBKDF2-SHA256 (<code>Crypto.password_hash</code>) with a per-lobby salt and constant-time comparison (<code>Crypto.secure_equals</code>). The gateway rate-limits lobby messages per connection, and the game server validates every command through the shared authoritative simulation before changing state.</p>
+<p>Gameplay messages are chunked by <code>examples/Empires/scripts/empires/transport.lua</code>. <code>DtlsTransport</code> configures a 1200-byte MTU and <code>NetworkSystem::send</code> rejects plaintext that does not fit one DTLS record; there is no built-in application-level fragmentation. The example splits encoded JSON into 400-character <code>__chunk</code> envelopes and reassembles them on the receiver. Snapshots carry complete state, so an incomplete multi-chunk snapshot is simply ignored until the next one.</p>
+
+<h2>Testing the encrypted examples</h2>
+<p>The server project ships an integration client and a script that runs the complete matrix:</p>
+<pre><code>examples/Empires-Server-Node/tests/run_cluster_test.sh
+DEMI_HEADLESS=1 demi test linux --project examples/Empires --timeout 60 --max-frames 12000</code></pre>
+<p>Expected markers include <code>EMPIRES_TEST_STANDALONE_OK</code>, <code>EMPIRES_TEST_FEDERATED_OK</code>, <code>EMPIRES_TEST_MULTI_HOST_OK</code>, <code>EMPIRES_TEST_MULTI_JOIN_OK</code>, <code>EMPIRES_AUTOPILOT_OK</code>, and <code>[test] SUMMARY passed=7 failed=0</code>.</p>
+
+<h2>Example ownership</h2>
+<ul>
+  <li><code>examples/Empires</code>: playable client, lobby UI, hex renderer, solo AI, shared rules in <code>scripts/empires/</code>, JSON levels in <code>assets/levels/</code>.</li>
+  <li><code>examples/Empires-Server-Node</code>: TLS gateway, lobby service, mesh, DTLS game server, integration client in <code>tests/client</code>.</li>
+  <li>Shared rules modules are duplicated verbatim in both projects; keep the copies identical when editing.</li>
+</ul>

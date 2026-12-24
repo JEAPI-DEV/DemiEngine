@@ -335,7 +335,7 @@ void appendVisibleInstances(
                             : std::nullopt;
   const float farBeginSquared = farBegin ? *farBegin * *farBegin : 0.F;
   if (farBegin) {
-    result.gpuFarSources.push_back(source.entity);
+    result.gpuFarSources.push_back({source.entity, *farBegin});
     result.gpuFarLodPosition = lodPosition;
   }
   const float cullDistanceSquared = mesh.cullDistance * mesh.cullDistance;
@@ -493,6 +493,7 @@ void PreparedInstanceView3D::beginView(const World &world,
                             lodPosition.x, lodPosition.y, lodPosition.z,
                             frame.camera.nearClip, frame.camera.farClip,
                             frame.camera.fov, frame.camera.orthographicSize},
+      .shadowLodFloor = frame.shadowModelLodDistanceFloor,
       .viewport = {frame.viewportX, frame.viewportY, frame.viewportWidth,
                    frame.viewportHeight},
       .perspective = frame.camera.perspective,

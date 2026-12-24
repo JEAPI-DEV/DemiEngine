@@ -1,5 +1,6 @@
 #include "demi/runtime/terrain/RegionalTerrainPresentation.h"
 #include "demi/runtime/render/BgfxRenderer3D.h"
+#include "demi/runtime/render/bgfx3d/ModelLodSampling3D.h"
 #include "demi/runtime/destruction/DestructionWorld3D.h"
 #include "demi/runtime/profiling/RuntimeProfiler.h"
 #include "demi/runtime/render/bgfx3d/MeshShadowSections3D.h"
@@ -703,10 +704,15 @@ bool BgfxRenderer3D::renderView(const World &world,
         },
         shadowPass ? &shadowCasters_ : nullptr,
         [this, &frame](const Entity &entity) -> std::optional<float> {
-          if (frame.pass == BgfxCameraPass3D::Shadow || frame.shadowCasterHull.count != 0) {
+          const auto ready = gpuFarInstances_.farBegin(entity.id);
+          if (!ready || frame.pass != BgfxCameraPass3D::Shadow) {
+            return ready;
+          }
+          if (!gpuFarInstances_.shadowsEnabled()) {
             return std::nullopt;
           }
-          return gpuFarInstances_.farBegin(entity.id);
+          const auto &mesh = *entity.component<MeshRendererComponent>();
+          return settledLowModelDistance3D(mesh, true, frame.shadowModelLodDistanceFloor);
         });
     lastExtractionMilliseconds_ =
         std::chrono::duration<double, std::milli>(
