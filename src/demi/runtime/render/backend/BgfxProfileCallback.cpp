@@ -2,12 +2,15 @@
 #include "demi/runtime/diagnostics/DeviceLog.h"
 #include "demi/runtime/profiling/RuntimeProfiler.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 namespace demi::runtime::render {
 namespace {
@@ -108,9 +111,32 @@ public:
                           std::chrono::steady_clock::now() - entry.start)
                           .count());
   }
-  uint32_t cacheReadSize(uint64_t) override { return 0; }
+  uint32_t cacheReadSize(uint64_t key) override {
+    std::lock_guard lock(pipelineMutex_);
+    pipelineKey_ = key;
+    pipelineStart_ = std::chrono::steady_clock::now();
+    pipelinePending_ = true;
+    return 0;
+  }
   bool cacheRead(uint64_t, void *, uint32_t) override { return false; }
-  void cacheWrite(uint64_t, const void *, uint32_t) override {}
+  void cacheWrite(uint64_t key, const void *, uint32_t) override {
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard lock(pipelineMutex_);
+    if (!pipelinePending_ || key != pipelineKey_) {
+      return;
+    }
+    const double elapsed =
+        std::chrono::duration<double, std::milli>(now - pipelineStart_).count();
+    ++pipelineStatistics_.preparations;
+    pipelineStatistics_.totalMilliseconds += elapsed;
+    pipelineStatistics_.maximumMilliseconds =
+        std::max(pipelineStatistics_.maximumMilliseconds, elapsed);
+    pipelinePending_ = false;
+  }
+  BgfxPipelineStatistics takePipelineStatistics() {
+    std::lock_guard lock(pipelineMutex_);
+    return std::exchange(pipelineStatistics_, {});
+  }
   void screenShot(const char *, uint32_t, uint32_t, uint32_t,
                   bgfx::TextureFormat::Enum, const void *, uint32_t,
                   bool) override {
@@ -125,6 +151,11 @@ public:
   void captureFrame(const void *, uint32_t) override {}
 
 private:
+  std::mutex pipelineMutex_;
+  std::uint64_t pipelineKey_ = 0;
+  bool pipelinePending_ = false;
+  std::chrono::steady_clock::time_point pipelineStart_;
+  BgfxPipelineStatistics pipelineStatistics_;
   struct Entry {
     const char *name = nullptr;
     std::chrono::steady_clock::time_point start;
@@ -136,5 +167,10 @@ private:
 } // namespace
 std::unique_ptr<bgfx::CallbackI> makeBgfxProfileCallback() {
   return std::make_unique<ProfileCallback>();
+}
+BgfxPipelineStatistics takeBgfxPipelineStatistics(bgfx::CallbackI *callback) {
+  return callback ? static_cast<ProfileCallback *>(callback)
+                        ->takePipelineStatistics()
+                  : BgfxPipelineStatistics{};
 }
 } // namespace demi::runtime::render

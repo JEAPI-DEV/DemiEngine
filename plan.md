@@ -2,6 +2,11 @@
 
 ## Current architectural work
 
+**GPU foliage WIP:** resume from [the restart handoff](docs/gpu-foliage-resume.md).
+The terrain-cache retention experiment currently has an unresolved native texture
+allocation failure; it is not a qualified stable fix. Evidence now uses persistent
+per-user run folders instead of `/tmp`.
+
 The [GPU foliage migration](docs/gpu-foliage-migration.md) now has a tested
 parallel-compaction path for fully distant single-surface static instance
 batches and eligible cascade-specific shadow casters. Static canopy transforms

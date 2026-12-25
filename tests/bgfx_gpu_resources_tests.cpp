@@ -1,5 +1,6 @@
-#include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
 #include "demi/runtime/render/backend/BgfxFrameSerial.h"
+#include "demi/runtime/render/backend/BgfxGraphicsDevice.h"
+#include "demi/runtime/render/backend/BgfxProfileCallback.h"
 #include "demi/runtime/render/backend/BgfxResourceLookup.h"
 #include "demi/runtime/render/backend/GpuResources.h"
 #include "demi/runtime/render/backend/RenderCommands.h"
@@ -12,11 +13,25 @@
 #include <cassert>
 #include <cstddef>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace demi::runtime::render;
 
 int main() {
+  auto callback = makeBgfxProfileCallback();
+  std::thread renderThread([&] {
+    assert(callback->cacheReadSize(17) == 0);
+    callback->cacheWrite(17, nullptr, 0);
+    assert(callback->cacheReadSize(23) == 0);
+    callback->cacheWrite(23, nullptr, 0);
+  });
+  renderThread.join();
+  const auto pipeline = takeBgfxPipelineStatistics(callback.get());
+  assert(pipeline.preparations == 2);
+  assert(pipeline.totalMilliseconds >= pipeline.maximumMilliseconds);
+  assert(takeBgfxPipelineStatistics(callback.get()).preparations == 0);
+  assert(takeBgfxPipelineStatistics(nullptr).preparations == 0);
   BgfxGraphicsDevice graphics;
   std::string error;
   assert(graphics.initialize(
@@ -30,7 +45,8 @@ int main() {
   assert(limits.maxTextureSize == nativeCaps->limits.maxTextureSize);
   assert(limits.maxTextureSamplers == nativeCaps->limits.maxTextureSamplers);
   assert(limits.maxTextureLayers == nativeCaps->limits.maxTextureLayers);
-  assert(limits.maxFrameBufferAttachments == nativeCaps->limits.maxFBAttachments);
+  assert(limits.maxFrameBufferAttachments ==
+         nativeCaps->limits.maxFBAttachments);
   assert(limits.supportsMultisampleCountQuery ==
          (bgfx::getRendererType() == bgfx::RendererType::Vulkan));
   const auto firstPalette = reserveBgfxClearPalette(2);
@@ -290,13 +306,13 @@ int main() {
     assert(!resources->updateGpuBuffer(computeOutput, vertexData, error));
     assert(error.find("Compute-write") != std::string::npos);
 
-    const auto indexBuffer = resources->createGpuBuffer(
-        {.data = computeInputData,
-         .byteSize = 16,
-         .elementStride = 4,
-         .usage = GpuBufferUsage::index32,
-         .debugName = "index32"},
-        error);
+    const auto indexBuffer =
+        resources->createGpuBuffer({.data = computeInputData,
+                                    .byteSize = 16,
+                                    .elementStride = 4,
+                                    .usage = GpuBufferUsage::index32,
+                                    .debugName = "index32"},
+                                   error);
     assert(indexBuffer);
     assert(lookup->bgfxGpuBuffer(indexBuffer).kind ==
            BgfxGpuBufferKind::Index32);
@@ -346,9 +362,7 @@ int main() {
     assert(!resources->createGpuBuffer(
         {.byteSize = 0, .usage = GpuBufferUsage::vertex}, error));
     assert(!resources->createGpuBuffer(
-        {.data = vertexData,
-         .byteSize = 16,
-         .usage = GpuBufferUsage::vertex},
+        {.data = vertexData, .byteSize = 16, .usage = GpuBufferUsage::vertex},
         error));
     assert(!resources->createGpuBuffer(
         {.byteSize = 16,
@@ -374,11 +388,10 @@ int main() {
         {.byteSize = 48,
          .usage = GpuBufferUsage::indirect | GpuBufferUsage::computeWrite},
         error));
-    assert(!resources->createGpuBuffer(
-        {.data = computeInputData,
-         .byteSize = 16,
-         .usage = GpuBufferUsage::indirect},
-        error));
+    assert(!resources->createGpuBuffer({.data = computeInputData,
+                                        .byteSize = 16,
+                                        .usage = GpuBufferUsage::indirect},
+                                       error));
     assert(error.find("Indirect command") != std::string::npos);
     assert(!resources->createGpuBuffer(
         {.data = computeInputData,
@@ -414,18 +427,17 @@ int main() {
     assert(error.find("compute") != std::string::npos);
     const std::array<std::byte, 10> noopComputeShader{
         std::byte{'C'}, std::byte{'S'}, std::byte{'H'}, std::byte{5},
-        std::byte{0}, std::byte{0}, std::byte{0}, std::byte{0},
-        std::byte{0}, std::byte{0}};
+        std::byte{0},   std::byte{0},   std::byte{0},   std::byte{0},
+        std::byte{0},   std::byte{0}};
     const auto custom = resources->createComputeProgram(
         {.shader = noopComputeShader, .debugName = "custom compute"}, error);
     assert(custom);
     assert(lookup->bgfxProgramIsCompute(custom));
     assert(resources->destroy(custom));
     assert(!lookup->bgfxProgramIsCompute(custom));
-    for (const auto builtin :
-         {BuiltinComputeProgram::InstanceClear,
-          BuiltinComputeProgram::InstanceCull,
-          BuiltinComputeProgram::InstanceIndirect}) {
+    for (const auto builtin : {BuiltinComputeProgram::InstanceClear,
+                               BuiltinComputeProgram::InstanceCull,
+                               BuiltinComputeProgram::InstanceIndirect}) {
       const auto program =
           resources->createBuiltinComputeProgram(builtin, error);
       assert(program);

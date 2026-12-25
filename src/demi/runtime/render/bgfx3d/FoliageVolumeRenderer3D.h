@@ -21,6 +21,8 @@ struct FoliageVolumeStatistics3D {
   std::size_t transformPreparationsThisPresentation = 0;
   std::size_t budgetMisses = 0;
   std::size_t tierPartitionsThisPresentation = 0;
+  std::size_t copyTierTestsThisPresentation = 0;
+  std::size_t nodeTierTestsThisPresentation = 0;
   std::size_t gpuBytes = 0;
   std::size_t gpuSourceRecords = 0;
   std::size_t gpuShadowDispatches = 0;

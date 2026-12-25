@@ -148,6 +148,75 @@ void singleFlightReadinessAndBorrowedLifetime() {
   assert(resources.textures.empty() && cache.residentBytes() == 0);
 }
 
+void viewChangesRetainReadyLiveFields() {
+  TestResources resources;
+  JobSystem jobs(1);
+  TerrainGpuFieldCache3D cache(resources, jobs);
+  auto source = fieldForTest();
+  auto ready = prepareReady(jobs, cache, source);
+  const auto height = ready->height;
+  ready.reset();
+  const auto allocations = resources.createCalls;
+  for (int frame = 0; frame < 360; ++frame) {
+    cache.beginPresentation();
+    cache.endPresentation();
+  }
+  {
+    cache.beginPresentation();
+    const auto revisited =
+        cache.request(source, TerrainGpuMaterialResolver3D{});
+    assert(revisited.field && revisited.field->height == height);
+    assert(!revisited.preparing && resources.createCalls == allocations);
+    cache.endPresentation();
+  }
+  source.reset();
+  cache.beginPresentation();
+  cache.endPresentation();
+  assert(cache.residentBytes() == 0 && resources.textures.empty());
+}
+
+void budgetPressureEvictsAnUnborrowedOldField() {
+  TestResources resources;
+  JobSystem jobs(1);
+  TerrainGpuFieldCache3D cache(resources, jobs);
+  cache.setBudgets(300, 1024 * 1024, 1);
+  const auto first = fieldForTest();
+  auto ready = prepareReady(jobs, cache, first);
+  const auto oldHeight = ready->height;
+  ready.reset();
+  auto second = std::make_shared<HeightField>(*fieldForTest());
+  second->heights.assign(9, 20);
+  second->normals.assign(9, {1, 0, 0});
+  const auto replacement = prepareReady(jobs, cache, second);
+  assert(replacement && replacement->height != oldHeight);
+  assert(resources.destroyed.contains(oldHeight.index));
+  assert(cache.residentBytes() <= 300);
+}
+
+void budgetPressurePreservesBorrowedFields() {
+  TestResources resources;
+  JobSystem jobs(1);
+  TerrainGpuFieldCache3D cache(resources, jobs);
+  cache.setBudgets(300, 1024 * 1024, 1);
+  const auto first = fieldForTest();
+  const auto borrowed = prepareReady(jobs, cache, first);
+  auto second = std::make_shared<HeightField>(*fieldForTest());
+  second->heights.assign(9, 20);
+  second->normals.assign(9, {1, 0, 0});
+  cache.beginPresentation();
+  assert(cache.request(second, TerrainGpuMaterialResolver3D{}).preparing);
+  cache.endPresentation();
+  finish(jobs, cache);
+  cache.beginPresentation();
+  const auto rejected = cache.request(second, TerrainGpuMaterialResolver3D{});
+  assert(!rejected.field && !rejected.preparing &&
+         !rejected.fallbackReason.empty());
+  assert(cache.request(first, TerrainGpuMaterialResolver3D{}).field ==
+         borrowed);
+  assert(cache.residentBytes() <= 300 && resources.createCalls == 4);
+  cache.endPresentation();
+}
+
 void appearanceChangesReuseExactChannels() {
   TestResources resources;
   JobSystem jobs(1);
@@ -165,7 +234,8 @@ void appearanceChangesReuseExactChannels() {
   assert(after->classification == oldIds && after->palette != oldPalette);
   assert(resources.createCalls == 5);
   before.reset();
-  assert(resources.textures.size() == 4);
+  // The original CPU snapshot remains live, so its palette stays cached too.
+  assert(resources.textures.size() == 5);
 }
 
 void paletteDedupChangesRebuildClassification() {
@@ -374,6 +444,8 @@ void canceledJobsAndMaterialInvalidationRejectStaleResults() {
   assert(prepareReady(jobs, cache, source));
   cache.beginPresentation();
   cache.endPresentation();
+  assert(cache.residentBytes() > 0);
+  cache.clear();
   assert(cache.residentBytes() == 0 && resources.textures.empty());
 }
 
@@ -466,9 +538,13 @@ void morphEndpointsOwnTheirHeightTexture() {
   changed->morphFromHeights = start;
   auto morph = prepareReady(jobs, cache, changed);
   assert(morph->height != before->height && morph->normal == before->normal);
-  assert(resources.textures.at(morph->height.index).format == TextureFormat::RGBA32F);
+  assert(resources.textures.at(morph->height.index).format ==
+         TextureFormat::RGBA32F);
   float from = 0;
-  std::memcpy(&from, resources.textures.at(morph->height.index).bytes.data() + sizeof(float), sizeof(float));
+  std::memcpy(&from,
+              resources.textures.at(morph->height.index).bytes.data() +
+                  sizeof(float),
+              sizeof(float));
   assert(from == 100);
   auto replacement = std::make_shared<HeightField>(*changed);
   auto replacedStart = std::make_shared<TerrainSamples<float>>(*start);
@@ -492,6 +568,9 @@ void morphEndpointsOwnTheirHeightTexture() {
 
 int main() {
   singleFlightReadinessAndBorrowedLifetime();
+  viewChangesRetainReadyLiveFields();
+  budgetPressureEvictsAnUnborrowedOldField();
+  budgetPressurePreservesBorrowedFields();
   morphEndpointsOwnTheirHeightTexture();
   appearanceChangesReuseExactChannels();
   paletteDedupChangesRebuildClassification();

@@ -24,7 +24,15 @@ enum class CaptureMode {
   GpuInstanced,
   GpuMrt,
   EntryNormal,
-  EntryNormalOblique
+  EntryNormalOblique,
+  NearClipped,
+  FarClipped,
+  InsideBox,
+  Mirrored,
+  PerspectiveNearClipped,
+  PerspectiveFarClipped,
+  TranslatedNearClipped,
+  TranslatedFarClipped
 };
 
 int main() {
@@ -205,8 +213,25 @@ int main() {
     auto captureFrame = frame;
     const bool entryNormal = mode == CaptureMode::EntryNormal ||
                              mode == CaptureMode::EntryNormalOblique;
+    const bool nearClipped = mode == CaptureMode::NearClipped ||
+                             mode == CaptureMode::PerspectiveNearClipped ||
+                             mode == CaptureMode::TranslatedNearClipped;
+    const bool farClipped = mode == CaptureMode::FarClipped ||
+                            mode == CaptureMode::PerspectiveFarClipped ||
+                            mode == CaptureMode::TranslatedFarClipped;
+    const bool translated = mode == CaptureMode::TranslatedNearClipped ||
+                            mode == CaptureMode::TranslatedFarClipped;
     captureFrame.camera.perspective =
-        mode == CaptureMode::Perspective || entryNormal;
+        mode == CaptureMode::Perspective || entryNormal ||
+        mode == CaptureMode::InsideBox ||
+        mode == CaptureMode::PerspectiveNearClipped ||
+        mode == CaptureMode::PerspectiveFarClipped;
+    if (translated) {
+      captureFrame.position = {10000, 500, 20000};
+    }
+    if (mode == CaptureMode::InsideBox) {
+      captureFrame.position = {0, 0, 10.5F};
+    }
     if (mode == CaptureMode::EntryNormalOblique) {
       captureFrame.position = {3, 0, 0};
       const float length = std::sqrt(130.F);
@@ -226,7 +251,8 @@ int main() {
                  captureFrame.position.z},
          .forward = {captureFrame.forward.x, captureFrame.forward.y,
                      captureFrame.forward.z},
-         .farClip = 100,
+         .nearClip = nearClipped ? 10.5F : .1F,
+         .farClip = farClipped ? 11.5F : 100.F,
          .orthographicSize = 4,
          .perspective = captureFrame.camera.perspective,
          .frameBuffer = analyticDepth ? mrt : target.frameBuffer,
@@ -240,8 +266,8 @@ int main() {
                                             captureFrame.position.z, .01F};
     if (entryNormal) {
       activeUniforms[2].values = normalDebug;
-      activeUniforms[6].values = viewPosition;
     }
+    activeUniforms[6].values = viewPosition;
     if (mode == CaptureMode::GpuInstanced || mode == CaptureMode::GpuMrt) {
       stream = std::make_unique<GpuInstanceStream3D>(*resources);
       const std::array<GpuInstanceRecord3D, 2> records{
@@ -266,8 +292,16 @@ int main() {
           mode == CaptureMode::Mrt ? depthProgram : instancedProgram,
           brick.texture, sampler, matrices, state, error, activeUniforms));
     } else if (mode != CaptureMode::Flat) {
+      auto drawTransform = transform;
+      if (translated) {
+        drawTransform = composeMeshTransform3D(
+            {{10000, 500, 20011}, {}, {2, 2, 2}}, {1, 1, 1});
+      } else if (mode == CaptureMode::Mirrored) {
+        drawTransform =
+            composeMeshTransform3D({{0, 0, 11}, {}, {-2, 2, 2}}, {1, 1, 1});
+      }
       assert(bounds.draw(bindings, 0, program, brick.texture, sampler,
-                         transform, state, error, activeUniforms));
+                         drawTransform, state, error, activeUniforms));
     }
     if (mode == CaptureMode::Occluded || mode == CaptureMode::Flat) {
       assert(occluder.draw(*commands, 0, flatProgram, {}, {},
@@ -362,6 +396,27 @@ int main() {
   assert(perspective[0] < 3 && perspective[1] > 252 && perspective[2] < 3);
   const auto alternate = colorAt(*capture(CaptureMode::AtlasRectangle), 12, 20);
   assert(alternate[0] > 252 && alternate[1] < 3 && alternate[2] < 3);
+  // Entry/exit clipping must preserve the occupied slab between them. A
+  // raster back-face cull alone loses the near-clipped view; front-face
+  // culling loses the far-clipped view.
+  assert(capture(CaptureMode::NearClipped)->pixels == image->pixels);
+  assert(capture(CaptureMode::FarClipped)->pixels == image->pixels);
+  assert(capture(CaptureMode::TranslatedNearClipped)->pixels == image->pixels);
+  assert(capture(CaptureMode::TranslatedFarClipped)->pixels == image->pixels);
+  const auto perspectiveReference = capture(CaptureMode::Perspective);
+  assert(capture(CaptureMode::PerspectiveNearClipped)->pixels ==
+         perspectiveReference->pixels);
+  assert(capture(CaptureMode::PerspectiveFarClipped)->pixels ==
+         perspectiveReference->pixels);
+  const auto inside = capture(CaptureMode::InsideBox);
+  assert(greenPixels(*inside) > fullGreen);
+  const auto mirrored = capture(CaptureMode::Mirrored);
+  for (unsigned y = 0; y < image->height; ++y) {
+    for (unsigned x = 0; x < image->width; ++x) {
+      assert(colorAt(*mirrored, x, y) ==
+             colorAt(*image, image->width - x - 1, y));
+    }
+  }
   const auto entryNormal = colorAt(*capture(CaptureMode::EntryNormal), 16, 16);
   const auto movedEntryNormal =
       colorAt(*capture(CaptureMode::EntryNormalOblique), 16, 16);

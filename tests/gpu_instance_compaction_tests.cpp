@@ -451,6 +451,61 @@ void canopyVoxelParity(Fixture &fixture) {
   assert(gpu.statistics().gpuBytes == 0);
 }
 
+void independentCompactionsPrecedeGraphics(
+    Fixture &fixture, GpuInstanceCompaction3D &compaction) {
+  const auto lower = records(1025, {0, 0, 0});
+  const auto upper = records(1027, {0, 32, 0});
+  std::vector<std::uint32_t> selection(((upper.size() + 127) / 128) * 4, 0);
+  std::vector<std::array<float, 16>> lowerMatrices;
+  std::vector<std::array<float, 16>> upperMatrices;
+  for (const auto &record : lower) {
+    lowerMatrices.push_back(record.transform);
+  }
+  for (std::size_t index = 0; index < upper.size(); index += 3) {
+    selection[index / 32] |= std::uint32_t{1} << (index % 32);
+    upperMatrices.push_back(upper[index].transform);
+  }
+  const std::array<float, 4> red{1, 0, 0, 1};
+  auto redUniforms = fixture.uniforms;
+  redUniforms[0].values = red;
+  BgfxCameraFrame3D frame;
+  frame.viewportWidth = frame.viewportHeight = 64;
+  frame.camera.perspective = false;
+  frame.camera.orthographicSize = 64;
+  frame.camera.farClip = 100;
+  const DrawState state{.depthTest = DepthTest::Less,
+                        .cull = CullMode::None,
+                        .writeDepth = true,
+                        .multisampling = false};
+  fixture.configure(frame);
+  assert(fixture.mesh->drawInstanced(
+      *fixture.commands, 0, fixture.program, fixture.white, fixture.sampler,
+      lowerMatrices, state, fixture.error, fixture.uniforms));
+  assert(fixture.mesh->drawInstanced(
+      *fixture.commands, 0, fixture.program, fixture.white, fixture.sampler,
+      upperMatrices, state, fixture.error, redUniforms));
+  const auto expected = fixture.read();
+  GpuInstanceStream3D first(*fixture.resources);
+  GpuInstanceStream3D second(*fixture.resources);
+  assert(first.initialize(lower, fixture.error));
+  assert(second.initialize(upper, fixture.error));
+  assert(second.setSelection(selection, fixture.error));
+  fixture.configure(frame);
+  assert(compaction.dispatch(*fixture.commands, first, frame, {}, 0, 0, 6, 0,
+                             fixture.error));
+  assert(compaction.dispatch(*fixture.commands, second, frame, {}, 0, 0, 6, 0,
+                             fixture.error));
+  assert(fixture.mesh->drawGpuInstanced(
+      *fixture.commands, 0, fixture.program, fixture.white, fixture.sampler,
+      first.instances(), first.indirect(), state, fixture.error,
+      fixture.uniforms));
+  assert(fixture.mesh->drawGpuInstanced(*fixture.commands, 0, fixture.program,
+                                        fixture.white, fixture.sampler,
+                                        second.instances(), second.indirect(),
+                                        state, fixture.error, redUniforms));
+  assert(fixture.read() == expected);
+}
+
 void lifetime(Fixture &fixture) {
   JobSystem jobs(1);
   GpuFarInstanceSources3D cache(*fixture.resources, jobs);
@@ -658,6 +713,7 @@ int main() {
     }
   }
   assert(settledLowModelDistance3D(policy, false) == 115.F);
+  independentCompactionsPrecedeGraphics(fixture, compaction);
   cascadesShareOneGpuStream(fixture, compaction);
   cascadesShareOneGpuStream(fixture, compaction, true);
   lifetime(fixture);

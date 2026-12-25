@@ -94,12 +94,10 @@ bool BgfxGraphicsDevice::initialize(const GraphicsDeviceConfig &config,
   (void)bgfx::renderFrame();
 #endif
   bgfx::Init init;
-#if defined(__ANDROID__) && defined(DEMI_ANDROID_PROFILE)
   if (config.profile) {
     profileCallback_ = makeBgfxProfileCallback();
     init.callback = profileCallback_.get();
   }
-#endif
   init.profile = config.profile;
   init.type = rendererType(config.api);
   // bgfx headless devices have no backbuffer; offscreen framebuffer targets
@@ -314,6 +312,15 @@ std::uint32_t BgfxGraphicsDevice::endFrame() {
                                      std::chrono::steady_clock::now() - start)
                                      .count();
   timings_.submittedFrame = frame;
+  const auto pipeline = takeBgfxPipelineStatistics(profileCallback_.get());
+  if (pipeline.preparations > 0) {
+    RuntimeProfiler::record("Graphics.pipeline_prepare",
+                            pipeline.totalMilliseconds);
+  }
+  RuntimeProfiler::setGauge("Graphics.pipeline_preparations",
+                            pipeline.preparations);
+  RuntimeProfiler::setGauge("Graphics.pipeline_prepare_max_ms",
+                            pipeline.maximumMilliseconds);
   timings_.width = width_;
   timings_.height = height_;
   timings_.vendorId = bgfx::getCaps()->vendorId;

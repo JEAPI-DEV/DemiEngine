@@ -166,6 +166,8 @@ void selectionAndLifetime() {
   // stay CPU-owned until a camera actually selects them.
   const auto farResidency = renderer.statistics();
   assert(farResidency.transformPreparationsThisPresentation == 1);
+  assert(farResidency.nodeTierTestsThisPresentation == 1);
+  assert(farResidency.copyTierTestsThisPresentation == 0);
   assert(farResidency.totalTiles > 1);
   assert(farResidency.uploadedTiles == 1);
   assert(farResidency.uploadedTiles < farResidency.totalTiles);
@@ -221,6 +223,20 @@ void selectionAndLifetime() {
   assert(select(near));
   assert(!ordinary.empty());
   assert(draws.empty());
+  const auto nearCopies = ordinary;
+  begin();
+  assert(select(near));
+  assert(ordinary == nearCopies);
+  assert(renderer.statistics().copyTierTestsThisPresentation == 0);
+  auto away = far;
+  away.forward = {0, 0, -1};
+  assert(select(away));
+  assert(ordinary.empty() && draws.empty());
+  assert(renderer.statistics().copyTierTestsThisPresentation == 0);
+  assert(renderer.statistics().nodeTierTestsThisPresentation == 0);
+  assert(renderer.statistics().selectionPreparationsThisPresentation == 0);
+  assert(select(near));
+  assert(ordinary == nearCopies);
 
   // Directional shadow cascades share the main camera's LOD projection while
   // their own orthographic frusta differ. All four views reuse one selection

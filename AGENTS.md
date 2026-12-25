@@ -54,6 +54,14 @@ performance results; an unoptimized native Debug run is not a hardware limit.
 After rebuilding native code, relaunch the editor/runtime before measuring it.
 Restarting embedded Play does not reload an already-running editor executable.
 
+Keep benchmark logs, traces, diagnostic source files, baseline snapshots and
+resume notes in persistent storage. Use the benchmark runners' default
+`$XDG_STATE_HOME/demi-engine/benchmarks/` location (normally
+`~/.local/state/demi-engine/benchmarks/`) or an explicit persistent path.
+`/tmp` is only for disposable fixtures/private project copies that can be
+regenerated. Before pausing, record unfinished experiments and artifact paths
+in the internal documentation; do not rely on temporary files surviving a restart.
+
 Run the narrowest relevant tests while iterating, then broaden validation in
 proportion to risk. Never report a full green gate if unrelated or newly added
 tests are failing; identify the exact failing test and whether it predates the

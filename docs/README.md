@@ -7,6 +7,9 @@ are registered in `tools/package-store/src/Docs.php`.
 
 This directory keeps material that has a different job:
 
+- [GPU foliage restart handoff](gpu-foliage-resume.md) records current WIP,
+  unresolved turn hitches, lost temporary evidence and persistent artifact paths.
+
 - [GPU foliage and GI migration plan](gpu-foliage-migration.md) records the staged
   movement from the CPU-selected voxel-HLOD renderer to GPU-driven culling,
   GPU voxel hierarchy traversal, world-space streamed forest tiles and voxel GI.

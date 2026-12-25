@@ -35,6 +35,8 @@ add_test(NAME demi-prefab-template-cache-tests COMMAND demi-prefab-template-cach
 add_test(NAME demi-variable-font-tests COMMAND demi-variable-font-tests)
 add_test(NAME demi-cosmetic-debris3d-tests COMMAND demi-cosmetic-debris3d-tests)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME demi-profile-foliage-orbit-tests
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/profile_foliage_orbit_tests.py")
 add_test(NAME demi-cli-arguments-tests
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/cli_arguments_tests.py"
     $<TARGET_FILE:demi> $<TARGET_FILE:demi-runtime> $<TARGET_FILE:demi-editor>)

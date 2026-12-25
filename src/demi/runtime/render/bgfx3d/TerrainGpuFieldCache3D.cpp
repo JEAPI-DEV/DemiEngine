@@ -143,6 +143,7 @@ struct TerrainGpuFieldCache3D::Impl {
     std::shared_ptr<const TerrainGpuField3D> ready;
     Pending *pending = nullptr;
     std::uint64_t readyEpoch = 0;
+    std::uint64_t lastUsed = 0;
     bool demanded = false;
     bool retry = false;
     bool budgetFailure = false;
@@ -163,6 +164,7 @@ struct TerrainGpuFieldCache3D::Impl {
   std::size_t uploaded = 0;
   std::uint64_t epoch = 0;
   bool presentationOpen = false;
+  std::uint64_t presentation = 0;
 
   Impl(GpuResources &gpu, JobSystem &pool) : resources(gpu), jobs(pool) {}
 
@@ -173,6 +175,36 @@ struct TerrainGpuFieldCache3D::Impl {
       bytes = addBytes(bytes, job->reserve);
     }
     return bytes;
+  }
+  bool evictUnusedReady() {
+    auto oldest = entries.end();
+    for (auto iterator = entries.begin(); iterator != entries.end();
+         ++iterator) {
+      const auto &entry = iterator->second;
+      if (entry.demanded || entry.pending || !entry.ready ||
+          entry.ready.use_count() > 1) {
+        continue;
+      }
+      if (oldest == entries.end() || entry.lastUsed < oldest->second.lastUsed) {
+        oldest = iterator;
+      }
+    }
+    if (oldest == entries.end()) {
+      return false;
+    }
+    entries.erase(oldest);
+    return true;
+  }
+  bool admitUpload(std::size_t bytes) {
+    if (bytes > gpuBudget) {
+      return false;
+    }
+    while (residentBytes() > gpuBudget - bytes) {
+      if (!evictUnusedReady()) {
+        return false;
+      }
+    }
+    return true;
   }
   std::string capabilityReason() const {
     const auto limits = resources.limits();
@@ -205,8 +237,7 @@ struct TerrainGpuFieldCache3D::Impl {
   std::shared_ptr<TerrainGpuTexture3D>
   upload(std::uint16_t width, std::uint16_t height, TextureFormat format,
          std::span<const std::byte> bytes, std::string_view name) {
-    const auto used = residentBytes();
-    if (bytes.size() > gpuBudget || used > gpuBudget - bytes.size()) {
+    if (!admitUpload(bytes.size())) {
       throw BudgetFailure("GPU terrain texture budget is exhausted");
     }
     auto owner = std::make_shared<TerrainGpuTexture3D>();
@@ -259,7 +290,7 @@ struct TerrainGpuFieldCache3D::Impl {
           addBytes(additional, data.materialIndices.size() *
                                    sizeof(data.materialIndices.front()));
     }
-    if (additional > gpuBudget || residentBytes() > gpuBudget - additional) {
+    if (!admitUpload(additional)) {
       throw BudgetFailure(
           "GPU terrain replacement cannot fit its complete texture bundle");
     }
@@ -352,6 +383,7 @@ void TerrainGpuFieldCache3D::setBudgets(std::size_t gpuBytes,
   }
 }
 void TerrainGpuFieldCache3D::beginPresentation() {
+  ++impl_->presentation;
   impl_->presentationOpen = false;
   impl_->uploaded = 0;
   pollCompleted();
@@ -370,6 +402,15 @@ void TerrainGpuFieldCache3D::endPresentation() {
     }
     if (entry.pending) {
       entry.pending->cancellation.request_stop();
+      entry.pending = nullptr;
+      entry.retry = true;
+    }
+    // Visibility is demand, not lifetime. Keep ready fields while the CPU
+    // world/cache or a submitted binding still references them. Allocation
+    // pressure evicts the least recently used unborrowed binding instead.
+    if (entry.ready &&
+        (entry.source.use_count() > 2 || entry.ready.use_count() > 1)) {
+      return false;
     }
     return true;
   });
@@ -449,6 +490,7 @@ void TerrainGpuFieldCache3D::touch(
   if (const auto found = impl_->entries.find(field.get());
       found != impl_->entries.end()) {
     found->second.demanded = true;
+    found->second.lastUsed = impl_->presentation;
   }
 }
 TerrainGpuFieldRequest3D
@@ -474,6 +516,7 @@ TerrainGpuFieldCache3D::request(std::shared_ptr<const HeightField> field,
   auto &entry = found->second;
   entry.source = field;
   entry.demanded = true;
+  entry.lastUsed = impl_->presentation;
   if (entry.ready && entry.readyEpoch == impl_->epoch) {
     return {.field = entry.ready};
   }

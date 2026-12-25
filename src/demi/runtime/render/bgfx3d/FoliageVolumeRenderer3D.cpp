@@ -134,6 +134,8 @@ struct FoliageVolumeRenderer3D::State {
     float radius = 0;
     float nearestDistance = 0;
     float aggregateCoverage = 0;
+    std::uint64_t coverageSerial = 0;
+    std::uint64_t selectionSerial = 0;
   };
   struct PreparedCopy {
     WorldTransform3D transform;
@@ -178,6 +180,7 @@ struct FoliageVolumeRenderer3D::State {
     std::unique_ptr<GpuInstanceStream3D> gpuInstances;
     std::uint64_t partitionPresentation = UINT64_MAX;
     SelectionKey selectionKey;
+    std::uint64_t selectionSerial = 0;
     WorldTransform3D preparedOwner{};
     Vec3 preparedMeshSize;
     bool preparedValid = false;
@@ -201,6 +204,8 @@ struct FoliageVolumeRenderer3D::State {
   bool gpuEnabled = false;
   bool gpuShadowsEnabled = true;
   std::size_t tierPartitionsThisPresentation = 0;
+  std::size_t copyTierTestsThisPresentation = 0;
+  std::size_t nodeTierTestsThisPresentation = 0;
   std::size_t gpuShadowDispatches = 0;
   std::uint64_t presentation = 0;
   std::size_t uploadedBytesThisPresentation = 0;
@@ -215,6 +220,22 @@ struct FoliageVolumeRenderer3D::State {
   std::map<std::string, Entry, std::less<>> entries;
   std::map<const FoliageVoxelVolume3D *, std::shared_ptr<Prototype>> prototypes;
   std::vector<std::shared_ptr<Work>> retired;
+
+  void prepareNodeBounds(Entry &entry, const WorldTransform3D &owner) {
+    entry.preparedNodes.resize(entry.hierarchy.nodes.size());
+    for (std::size_t index = 0; index < entry.hierarchy.nodes.size(); ++index) {
+      const auto &node = entry.hierarchy.nodes[index];
+      auto &prepared = entry.preparedNodes[index];
+      prepared.center = transformPoint3D(owner, centerOf(node.bounds));
+      const Vec3 half{
+          (node.bounds.maximum.x - node.bounds.minimum.x) * .5F * owner.scale.x,
+          (node.bounds.maximum.y - node.bounds.minimum.y) * .5F * owner.scale.y,
+          (node.bounds.maximum.z - node.bounds.minimum.z) * .5F *
+              owner.scale.z};
+      prepared.radius =
+          std::sqrt(half.x * half.x + half.y * half.y + half.z * half.z);
+    }
+  }
 
   [[nodiscard]] bool admitUpload(std::size_t bytes) const {
     return bytes <= UploadBytesPerPresentation &&
@@ -373,6 +394,8 @@ FoliageVolumeStatistics3D FoliageVolumeRenderer3D::statistics() const {
   result.budgetMisses = state_->tileBudgetMisses;
   result.tierPartitionsThisPresentation =
       state_->tierPartitionsThisPresentation;
+  result.copyTierTestsThisPresentation = state_->copyTierTestsThisPresentation;
+  result.nodeTierTestsThisPresentation = state_->nodeTierTestsThisPresentation;
   result.gpuShadowDispatches = state_->gpuShadowDispatches;
   return result;
 }
@@ -391,6 +414,8 @@ bool FoliageVolumeRenderer3D::beginPresentation(
   state.transformPreparationsThisPresentation = 0;
   state.tileBudgetMisses = 0;
   state.tierPartitionsThisPresentation = 0;
+  state.copyTierTestsThisPresentation = 0;
+  state.nodeTierTestsThisPresentation = 0;
   state.gpuShadowDispatches = 0;
   if (!state.enabled) {
     return true;
@@ -644,6 +669,7 @@ bool FoliageVolumeRenderer3D::select(const Entity &entity,
                     scaledHalf.z * scaledHalf.z);
       prepared.scale = scaleOf(transform);
     }
+    state_->prepareNodeBounds(entry, owner);
     entry.gpuInstances.reset();
     if (state_->gpuEnabled && entry.prototype->gpu) {
       std::string gpuError;
@@ -675,6 +701,14 @@ bool FoliageVolumeRenderer3D::select(const Entity &entity,
     entry.preparedValid = true;
     entry.selectionValid = false;
   }
+  ordinaryCopies.clear();
+  const auto &root = entry.preparedNodes.front();
+  const bool outsideDistance =
+      mesh.cullDistance > 0 &&
+      distanceTo(camera, root.center) - root.radius >= mesh.cullDistance;
+  if (outsideDistance || !frustum->visibleSphere(root.center, root.radius)) {
+    return true;
+  }
   const State::SelectionKey selectionKey{.cameraPosition = camera,
                                          .pixelHeight = projection.height,
                                          .tangent = projection.tangent,
@@ -683,59 +717,17 @@ bool FoliageVolumeRenderer3D::select(const Entity &entity,
                                          .cullDistance = mesh.cullDistance,
                                          .perspective = projection.perspective};
   if (!entry.selectionValid || !(entry.selectionKey == selectionKey)) {
-    entry.preparedNodes.resize(hierarchy.nodes.size());
-    for (std::size_t index = 0; index < hierarchy.nodes.size(); ++index) {
-      const auto &node = hierarchy.nodes[index];
-      const auto center = transformPoint3D(owner, centerOf(node.bounds));
-      // Match SceneFrustum3D::visible(MeshBounds3D, transform) exactly.
-      const Vec3 half{
-          (node.bounds.maximum.x - node.bounds.minimum.x) * .5F * owner.scale.x,
-          (node.bounds.maximum.y - node.bounds.minimum.y) * .5F * owner.scale.y,
-          (node.bounds.maximum.z - node.bounds.minimum.z) * .5F *
-              owner.scale.z};
-      const float radius =
-          std::sqrt(half.x * half.x + half.y * half.y + half.z * half.z);
-      const float distance = distanceTo(camera, center);
-      const float nearest = std::max(distance - radius, 0.F);
-      const float error = node.geometricError * scaleOf(owner) *
-                          projection.pixelsPerUnit(nearest);
-      const bool crossesCullBoundary =
-          mesh.cullDistance > 0 && distance + radius >= mesh.cullDistance;
-      const float aggregateCoverage =
-          node.count >= MinimumAggregateInstances && !crossesCullBoundary
-              ? tierCoverage(error)
-              : 0.0F;
-      entry.preparedNodes[index] = {.center = center,
-                                    .radius = radius,
-                                    .nearestDistance = nearest,
-                                    .aggregateCoverage = aggregateCoverage};
-    }
-    for (auto &prepared : entry.preparedCopies) {
-      prepared.positionDistance =
-          distanceTo(camera, prepared.transform.position);
-      const float nearDistance = std::max(
-          distanceTo(camera, prepared.sphereCenter) - prepared.sphereRadius,
-          0.F);
-      const float prototypeError = prototype.geometricError * prepared.scale *
-                                   projection.pixelsPerUnit(nearDistance);
-      prepared.voxelCoverage = tierCoverage(prototypeError);
-    }
+    ++entry.selectionSerial;
     entry.partitionPresentation = UINT64_MAX;
     entry.selectionKey = selectionKey;
     entry.selectionValid = true;
     ++state_->selectionPreparationsThisPresentation;
   }
-  ordinaryCopies.clear();
-  const auto &root = entry.preparedNodes.front();
-  if ((mesh.cullDistance > 0 && root.nearestDistance >= mesh.cullDistance) ||
-      !frustum->visibleSphere(root.center, root.radius)) {
-    return true;
-  }
   // Keep the hierarchy's coarse rejection before GPU submission. Dispatching
   // every resident cell into every small shadow cascade costs more than the
   // actual culling kernel. Fine per-tree visibility stays on the GPU.
   // Tier ownership is shared by the color view and all shadow cascades.
-  // Decide it once, before applying any individual view's visibility test.
+  // Decide it once; fine visibility is applied afterwards.
   if (entry.partitionPresentation != state_->presentation) {
     entry.selectedNodes.clear();
     entry.ordinaryCopies.clear();
@@ -746,7 +738,22 @@ bool FoliageVolumeRenderer3D::select(const Entity &entity,
     const SceneFrustum3D lodFrustum(lodCamera);
     const auto visit = [&](auto &&self, std::size_t index) -> void {
       const auto &node = hierarchy.nodes[index];
-      const auto &prepared = entry.preparedNodes[index];
+      auto &prepared = entry.preparedNodes[index];
+      if (prepared.coverageSerial != entry.selectionSerial) {
+        const float distance = distanceTo(camera, prepared.center);
+        prepared.nearestDistance = std::max(distance - prepared.radius, 0.F);
+        const float error = node.geometricError * scaleOf(owner) *
+                            projection.pixelsPerUnit(prepared.nearestDistance);
+        const bool crossesCullBoundary =
+            mesh.cullDistance > 0 &&
+            distance + prepared.radius >= mesh.cullDistance;
+        prepared.aggregateCoverage =
+            node.count >= MinimumAggregateInstances && !crossesCullBoundary
+                ? tierCoverage(error)
+                : 0.F;
+        prepared.coverageSerial = entry.selectionSerial;
+        ++state_->nodeTierTestsThisPresentation;
+      }
       if (mesh.cullDistance > 0 &&
           prepared.nearestDistance >= mesh.cullDistance) {
         return;
@@ -772,6 +779,20 @@ bool FoliageVolumeRenderer3D::select(const Entity &entity,
         self(self, node.left);
         self(self, node.right);
         return;
+      }
+      if (prepared.selectionSerial != entry.selectionSerial) {
+        for (std::size_t offset = node.first; offset < node.first + node.count;
+             ++offset) {
+          auto &copy = entry.preparedCopies[hierarchy.order[offset]];
+          copy.positionDistance = distanceTo(camera, copy.transform.position);
+          const float nearest = std::max(
+              distanceTo(camera, copy.sphereCenter) - copy.sphereRadius, 0.F);
+          const float error = prototype.geometricError * copy.scale *
+                              projection.pixelsPerUnit(nearest);
+          copy.voxelCoverage = tierCoverage(error);
+        }
+        state_->copyTierTestsThisPresentation += node.count;
+        prepared.selectionSerial = entry.selectionSerial;
       }
       for (std::size_t offset = node.first; offset < node.first + node.count;
            ++offset) {
@@ -889,6 +910,10 @@ bool FoliageVolumeRenderer3D::submit(
     const auto residency = statistics();
     RuntimeProfiler::setGauge("Renderer3D.foliage.tier_partitions",
                               residency.tierPartitionsThisPresentation);
+    RuntimeProfiler::setGauge("Renderer3D.foliage.node_tier_tests",
+                              residency.nodeTierTestsThisPresentation);
+    RuntimeProfiler::setGauge("Renderer3D.foliage.copy_tier_tests",
+                              residency.copyTierTestsThisPresentation);
     RuntimeProfiler::setGauge("Renderer3D.foliage.gpu_bytes",
                               residency.gpuBytes);
     RuntimeProfiler::setGauge("Renderer3D.foliage.gpu_source_records",
@@ -926,9 +951,9 @@ bool FoliageVolumeRenderer3D::submit(
   if (draws.empty()) {
     return true;
   }
-  // Keep compute ahead of graphics within the view. Alternating a compute
-  // dispatch and a voxel draw for every cell repeatedly interrupts Vulkan's
-  // render pass; all cohorts own independent output buffers.
+  // bgfx sorts compute before graphics within each view, including sequential
+  // draw views. Every cohort owns its output; streams can be reused by later
+  // view IDs, but not overwritten for another draw in this same view.
   for (const auto &draw : draws) {
     if (draw.gpuInstances &&
         !state_->compaction.dispatch(commands, *draw.gpuInstances, frame, {}, 0,
