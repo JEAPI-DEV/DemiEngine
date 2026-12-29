@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/tank/tank.png",
+  "id": "asset://empires/icons/tank",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "tank.png",
+  "source_hash": "fnv1a64:90e288080c031be4",
+  "type": "Texture2D"
+}

@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "prefab://empires/builder_boat",
+  "entities": [
+    {
+      "id": "root",
+      "components": { "Transform3D": {} },
+      "children": [
+        {
+          "id": "model",
+          "components": {
+            "Transform3D": { "position": [0.03297410, 0.07758620, -0.11637930], "scale": [7.75862070, 7.75862070, 7.75862070] },
+            "MeshRenderer": { "model": "asset://empires/builder_boat" }
+          }
+        },
+        {
+          "id": "team",
+          "components": {
+            "Transform3D": { "position": [0, -0.035, 0], "scale": [1, 1, 1] },
+            "MeshRenderer": { "model": "asset://empires/selection_ring", "color": [0.15, 0.72, 0.95, 1], "casts_shadows": false }
+          }
+        }
+      ]
+    }
+  ]
+}

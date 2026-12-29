@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "name": "Empires Server Node",
+  "main_scene": "scene://empires-server-node/main",
+  "scenes": [
+    {
+      "id": "scene://empires-server-node/main"
+    }
+  ],
+  "scripting": {
+    "language": "lua54",
+    "modules": []
+  }
+}

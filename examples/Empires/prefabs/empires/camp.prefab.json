@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "prefab://empires/camp",
+  "entities": [
+    {
+      "id": "root",
+      "components": { "Transform3D": {} },
+      "children": [
+        {
+          "id": "model",
+          "components": {
+            "Transform3D": { "position": [0.10409250, -0.00000000, -0.02173690], "scale": [0.40035590, 0.40035590, 0.40035590] },
+            "MeshRenderer": { "model": "asset://empires/training_camp" }
+          }
+        },
+        {
+          "id": "team",
+          "components": {
+            "Transform3D": { "position": [0, -0.035, 0], "scale": [1, 1, 1] },
+            "MeshRenderer": { "model": "asset://empires/selection_ring", "color": [0.15, 0.72, 0.95, 1], "casts_shadows": false }
+          }
+        }
+      ]
+    }
+  ]
+}

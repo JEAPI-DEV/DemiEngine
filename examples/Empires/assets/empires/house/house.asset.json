@@ -1,0 +1,24 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../generated/assets/empires/house/house.glb",
+  "id": "asset://empires/house",
+  "importer": "gltf-model",
+  "importer_version": 1,
+  "settings": {
+    "model_import": {
+      "format_version": 1,
+      "import_animations": false,
+      "material_policy": "import",
+      "meters_per_unit": 0.001,
+      "optimize_meshes": true,
+      "preset": "static_prop",
+      "root_node": "preserve",
+      "source_forward": "+z",
+      "source_up": "+y"
+    }
+  },
+  "source": "house.glb",
+  "source_hash": "fnv1a64:3b6cf724b7794612",
+  "type": "Model3D"
+}

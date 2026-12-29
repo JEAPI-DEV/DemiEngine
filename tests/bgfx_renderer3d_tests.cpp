@@ -384,7 +384,7 @@ void testSharedCameraProjection() {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
   testSharedCameraProjection();
   {
     MeshRendererComponent mesh;
@@ -1255,6 +1255,63 @@ int main() {
       .viewportWidth = 320,
       .viewportHeight = 180,
   };
+  if (argc == 2 && std::string_view(argv[1]) == "--static-model-batching") {
+    auto batchFrame = frame;
+    batchFrame.camera.renderHud = false;
+    World repeated;
+    Entity quality;
+    quality.id = "batch-quality";
+    quality.setComponent(Environment3DComponent{.msaaSamples = 0});
+    repeated.entities.push_back(std::move(quality));
+    auto first = shape("first-model", "cube", {});
+    first.component<MeshRendererComponent>()->model = "asset://models/lod_high";
+    repeated.entities.push_back(first);
+    assert(renderer.renderFrame(repeated, batchFrame, .016F, error));
+    const auto singleDraws = renderer.statistics().batches;
+    const auto singleTriangles = renderer.statistics().triangles;
+    assert(singleDraws >= 2 && singleTriangles > 0);
+    (void)graphics.endFrame();
+    auto second = first;
+    second.id = "second-model";
+    second.updateComponent<Transform3DComponent>(
+        [](auto &transform) { transform.position.x = .5F; });
+    repeated.entities.push_back(std::move(second));
+    capture.instanceDrawCalls = 0;
+    assert(renderer.renderFrame(repeated, batchFrame, .016F, error));
+    assert(renderer.statistics().batches == singleDraws);
+    assert(renderer.statistics().triangles == singleTriangles * 2);
+    assert(capture.instanceDrawCalls == singleDraws);
+    (void)graphics.endFrame();
+    // Live appearance changes must split a group without dropping either mesh.
+    repeated.entities.back().component<MeshRendererComponent>()->color = {1, 0,
+                                                                          0, 1};
+    capture.instanceDrawCalls = 0;
+    assert(renderer.renderFrame(repeated, batchFrame, .016F, error));
+    assert(renderer.statistics().batches == singleDraws * 2);
+    assert(renderer.statistics().triangles == singleTriangles * 2);
+    assert(capture.instanceDrawCalls == 0);
+    (void)graphics.endFrame();
+    auto *changed = repeated.entities.back().component<MeshRendererComponent>();
+    changed->color = {1, 1, 1, .5F};
+    changed->surfaceMode = "transparent";
+    capture.instanceDrawCalls = 0;
+    assert(renderer.renderFrame(repeated, batchFrame, .016F, error));
+    assert(renderer.statistics().batches == singleDraws * 2);
+    assert(capture.instanceDrawCalls == 0);
+    (void)graphics.endFrame();
+    changed->color = first.component<MeshRendererComponent>()->color;
+    changed->surfaceMode.reset();
+    capture.instanceDrawCalls = 0;
+    assert(renderer.renderFrame(repeated, batchFrame, .016F, error));
+    assert(renderer.statistics().batches == singleDraws);
+    assert(capture.instanceDrawCalls == singleDraws);
+    (void)graphics.endFrame();
+    renderer.shutdown();
+    commands.reset();
+    resources.reset();
+    graphics.shutdown();
+    return 0;
+  }
   assert(renderer.renderFrame(world, frame, 0.016F, error));
   assert(renderer.statistics().mediumLodMeshes == 1U);
   assert(renderer.statistics().lowLodMeshes == 0U);

@@ -1,0 +1,3395 @@
+{
+  "format_version": 1,
+  "canvas_size": [
+    1280,
+    720
+  ],
+  "children": [
+    {
+      "id": "test_banner",
+      "type": "label",
+      "at": [
+        12,
+        72
+      ],
+      "size": [
+        254,
+        28
+      ],
+      "text": "AUTOMATED TEST",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "text_color": "#ffdf70",
+      "background_color": "#151515df",
+      "visible": false
+    },
+    {
+      "id": "brand",
+      "type": "label",
+      "at": [
+        14,
+        8
+      ],
+      "size": [
+        160,
+        30
+      ],
+      "text": "EMPIRES",
+      "font": "asset://empires/ui",
+      "font_size": 18,
+      "text_color": "#ffffff",
+      "text_vertical_alignment": "center"
+    },
+    {
+      "id": "counters",
+      "type": "panel",
+      "at": [
+        520,
+        8
+      ],
+      "size": [
+        242,
+        32
+      ],
+      "background_color": "#202020ee",
+      "border_width": 1,
+      "border_color": "#555555",
+      "corner_radius": 6,
+      "children": [
+        {
+          "id": "population_icon",
+          "type": "image",
+          "at": [
+            9,
+            7
+          ],
+          "size": [
+            18,
+            18
+          ],
+          "texture": "asset://empires/ui_icons/people"
+        },
+        {
+          "id": "population",
+          "type": "label",
+          "at": [
+            31,
+            0
+          ],
+          "size": [
+            51,
+            32
+          ],
+          "text": "1/5",
+          "font": "asset://empires/ui",
+          "font_size": 16,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "match_time",
+          "type": "label",
+          "at": [
+            96,
+            0
+          ],
+          "size": [
+            70,
+            32
+          ],
+          "text": "00:00",
+          "font": "asset://empires/ui",
+          "font_size": 16,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "coins_icon",
+          "type": "image",
+          "at": [
+            170,
+            6
+          ],
+          "size": [
+            20,
+            20
+          ],
+          "texture": "asset://empires/ui_icons/coin"
+        },
+        {
+          "id": "coins",
+          "type": "label",
+          "at": [
+            194,
+            0
+          ],
+          "size": [
+            46,
+            32
+          ],
+          "text": "650",
+          "font": "asset://empires/ui",
+          "font_size": 16,
+          "text_color": "#ffe450",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "income_badge",
+          "type": "panel",
+          "at": [
+            172,
+            28
+          ],
+          "size": [
+            62,
+            14
+          ],
+          "background_color": "#242424dd",
+          "corner_radius": 3,
+          "children": [
+            {
+              "id": "income",
+              "type": "label",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                14
+              ],
+              "text": "+180/min",
+              "font": "asset://empires/ui",
+              "font_size": 9,
+              "text_color": "#bebebe",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "type": "button",
+      "at": [
+        1214,
+        10
+      ],
+      "size": [
+        26,
+        26
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Help",
+      "children": [
+        {
+          "id": "help_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            10,
+            10
+          ],
+          "texture": "asset://empires/ui_icons/book"
+        }
+      ]
+    },
+    {
+      "id": "lobby_toggle",
+      "type": "button",
+      "at": [
+        1244,
+        10
+      ],
+      "size": [
+        30,
+        30
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#cf403c",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Return to lobby",
+      "children": [
+        {
+          "id": "lobby_toggle_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            14,
+            14
+          ],
+          "texture": "asset://empires/ui_icons/exit"
+        }
+      ]
+    },
+    {
+      "id": "hint",
+      "type": "label",
+      "at": [
+        360,
+        117
+      ],
+      "size": [
+        570,
+        22
+      ],
+      "text": "Defend your Core. Destroy enemy Cores to win.",
+      "font": "asset://empires/ui",
+      "font_size": 12,
+      "text_color": "#ffffff",
+      "text_vertical_alignment": "center",
+      "text_alignment": "center"
+    },
+    {
+      "id": "players_panel",
+      "type": "container",
+      "at": [
+        454,
+        55
+      ],
+      "size": [
+        372,
+        64
+      ],
+      "children": [
+        {
+          "id": "player_row_1",
+          "type": "panel",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#29bded",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_1",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_1",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_1",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "player_row_2",
+          "type": "panel",
+          "at": [
+            62,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#e4483e",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_2",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_2",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_2",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "player_row_3",
+          "type": "panel",
+          "at": [
+            124,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#e5bf37",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_3",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_3",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_3",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "player_row_4",
+          "type": "panel",
+          "at": [
+            186,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#b05ceb",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_4",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_4",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_4",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "player_row_5",
+          "type": "panel",
+          "at": [
+            248,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#3dcc61",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_5",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_5",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_5",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "player_row_6",
+          "type": "panel",
+          "at": [
+            310,
+            0
+          ],
+          "size": [
+            56,
+            61
+          ],
+          "background_color": "#252525c0",
+          "border_color": "#f064ad",
+          "border_width": 2,
+          "corner_radius": 9,
+          "children": [
+            {
+              "id": "player_avatar_6",
+              "type": "image",
+              "at": [
+                3,
+                0
+              ],
+              "size": [
+                50,
+                42
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "player_name_6",
+              "type": "label",
+              "at": [
+                3,
+                38
+              ],
+              "size": [
+                50,
+                11
+              ],
+              "text": "Commander",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "player_score_6",
+              "type": "label",
+              "at": [
+                3,
+                49
+              ],
+              "size": [
+                50,
+                10
+              ],
+              "text": "Core",
+              "font": "asset://empires/ui",
+              "font_size": 7,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "minimap",
+      "type": "panel",
+      "at": [
+        5,
+        514
+      ],
+      "size": [
+        202,
+        200
+      ],
+      "background_color": "#292929f0",
+      "border_width": 2,
+      "border_color": "#aaaaaa",
+      "corner_radius": 5,
+      "blocks_pointer": true,
+      "children": [
+        {
+          "id": "map_title",
+          "type": "label",
+          "at": [
+            8,
+            2
+          ],
+          "size": [
+            186,
+            18
+          ],
+          "text": "FRONTIER",
+          "font": "asset://empires/ui",
+          "font_size": 10,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "minimap_tiles",
+          "type": "container",
+          "at": [
+            8,
+            27
+          ],
+          "size": [
+            186,
+            158
+          ],
+          "children": [
+            {
+              "id": "minimap_image",
+              "type": "image",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                186,
+                158
+              ],
+              "texture": "asset://empires/minimaps/1001"
+            },
+            {
+              "id": "mini_core_1",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#29bded",
+              "visible": false
+            },
+            {
+              "id": "mini_core_2",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#e4483e",
+              "visible": false
+            },
+            {
+              "id": "mini_core_3",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#e5bf37",
+              "visible": false
+            },
+            {
+              "id": "mini_core_4",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#b05ceb",
+              "visible": false
+            },
+            {
+              "id": "mini_core_5",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#3dcc61",
+              "visible": false
+            },
+            {
+              "id": "mini_core_6",
+              "type": "circle",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                4,
+                4
+              ],
+              "radius": 2,
+              "color": "#f064ad",
+              "visible": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "home",
+      "type": "button",
+      "at": [
+        212,
+        514
+      ],
+      "size": [
+        38,
+        38
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Home / H",
+      "children": [
+        {
+          "id": "home_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            22,
+            22
+          ],
+          "texture": "asset://empires/ui_icons/home"
+        },
+        {
+          "id": "home_key",
+          "type": "label",
+          "at": [
+            0,
+            26
+          ],
+          "size": [
+            38,
+            12
+          ],
+          "text": "H",
+          "font": "asset://empires/ui",
+          "font_size": 8,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center",
+          "text_alignment": "center"
+        }
+      ]
+    },
+    {
+      "id": "army",
+      "type": "button",
+      "at": [
+        212,
+        556
+      ],
+      "size": [
+        38,
+        38
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Select army / T",
+      "children": [
+        {
+          "id": "army_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            22,
+            22
+          ],
+          "texture": "asset://empires/ui_icons/army"
+        },
+        {
+          "id": "army_key",
+          "type": "label",
+          "at": [
+            0,
+            26
+          ],
+          "size": [
+            38,
+            12
+          ],
+          "text": "T",
+          "font": "asset://empires/ui",
+          "font_size": 8,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center",
+          "text_alignment": "center"
+        }
+      ]
+    },
+    {
+      "id": "cancel",
+      "type": "button",
+      "at": [
+        212,
+        598
+      ],
+      "size": [
+        38,
+        38
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Cancel selection / Z",
+      "children": [
+        {
+          "id": "cancel_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            22,
+            22
+          ],
+          "texture": "asset://empires/ui_icons/cancel"
+        },
+        {
+          "id": "cancel_key",
+          "type": "label",
+          "at": [
+            0,
+            26
+          ],
+          "size": [
+            38,
+            12
+          ],
+          "text": "Z",
+          "font": "asset://empires/ui",
+          "font_size": 8,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center",
+          "text_alignment": "center"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "type": "button",
+      "at": [
+        1112,
+        680
+      ],
+      "size": [
+        162,
+        34
+      ],
+      "text": "BUILD  [B]",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "children": [
+        {
+          "id": "build_symbol",
+          "type": "image",
+          "at": [
+            10,
+            6
+          ],
+          "size": [
+            23,
+            23
+          ],
+          "texture": "asset://empires/ui_icons/construction"
+        }
+      ]
+    },
+    {
+      "id": "status",
+      "type": "label",
+      "at": [
+        8,
+        473
+      ],
+      "size": [
+        405,
+        34
+      ],
+      "text": "Left click selects and orders. Right click cancels.",
+      "font": "asset://empires/ui",
+      "font_size": 11,
+      "text_color": "#ffffff",
+      "text_vertical_alignment": "center",
+      "text_wrap": "word"
+    },
+    {
+      "id": "selection_panel",
+      "type": "panel",
+      "at": [
+        475,
+        604
+      ],
+      "size": [
+        326,
+        110
+      ],
+      "background_color": "#292929f2",
+      "border_width": 1,
+      "border_color": "#8d8d8d",
+      "corner_radius": 5,
+      "blocks_pointer": true,
+      "visible": false,
+      "children": [
+        {
+          "id": "selection_portrait",
+          "type": "image",
+          "at": [
+            5,
+            5
+          ],
+          "size": [
+            80,
+            78
+          ],
+          "texture": "asset://empires/icons/core"
+        },
+        {
+          "id": "selection_health_bg",
+          "type": "panel",
+          "at": [
+            7,
+            88
+          ],
+          "size": [
+            76,
+            14
+          ],
+          "background_color": "#141414",
+          "children": [
+            {
+              "id": "selection_health_fill",
+              "type": "rect",
+              "at": [
+                0,
+                0
+              ],
+              "size": [
+                76,
+                14
+              ],
+              "background_color": "#3dce28"
+            },
+            {
+              "id": "selection_health",
+              "type": "label",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                74,
+                14
+              ],
+              "text": "1400/1400",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "selection",
+          "type": "label",
+          "at": [
+            94,
+            4
+          ],
+          "size": [
+            174,
+            24
+          ],
+          "text": "Core",
+          "font": "asset://empires/ui",
+          "font_size": 19,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "selection_description",
+          "type": "label",
+          "at": [
+            94,
+            29
+          ],
+          "size": [
+            170,
+            45
+          ],
+          "text": "Protect your Core.",
+          "font": "asset://empires/ui",
+          "font_size": 12,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center",
+          "text_wrap": "word"
+        },
+        {
+          "id": "selection_stats_bg",
+          "type": "panel",
+          "at": [
+            267,
+            5
+          ],
+          "size": [
+            54,
+            100
+          ],
+          "background_color": "#191919b0",
+          "corner_radius": 6,
+          "children": [
+            {
+              "id": "stat_income_row",
+              "type": "container",
+              "at": [
+                3,
+                5
+              ],
+              "size": [
+                49,
+                26
+              ],
+              "children": [
+                {
+                  "id": "stat_income_icon",
+                  "type": "image",
+                  "at": [
+                    0,
+                    3
+                  ],
+                  "size": [
+                    14,
+                    14
+                  ],
+                  "texture": "asset://empires/ui_icons/coin"
+                },
+                {
+                  "id": "stat_income",
+                  "type": "label",
+                  "at": [
+                    17,
+                    0
+                  ],
+                  "size": [
+                    32,
+                    22
+                  ],
+                  "text": "",
+                  "font": "asset://empires/ui",
+                  "font_size": 10,
+                  "text_color": "#ffffff",
+                  "text_vertical_alignment": "center"
+                }
+              ]
+            },
+            {
+              "id": "stat_attack_row",
+              "type": "container",
+              "at": [
+                3,
+                35
+              ],
+              "size": [
+                49,
+                26
+              ],
+              "children": [
+                {
+                  "id": "stat_attack_icon",
+                  "type": "image",
+                  "at": [
+                    0,
+                    3
+                  ],
+                  "size": [
+                    14,
+                    14
+                  ],
+                  "texture": "asset://empires/ui_icons/attack"
+                },
+                {
+                  "id": "stat_attack",
+                  "type": "label",
+                  "at": [
+                    17,
+                    0
+                  ],
+                  "size": [
+                    32,
+                    22
+                  ],
+                  "text": "",
+                  "font": "asset://empires/ui",
+                  "font_size": 10,
+                  "text_color": "#ffffff",
+                  "text_vertical_alignment": "center"
+                }
+              ]
+            },
+            {
+              "id": "stat_range_row",
+              "type": "container",
+              "at": [
+                3,
+                65
+              ],
+              "size": [
+                49,
+                26
+              ],
+              "children": [
+                {
+                  "id": "stat_range_icon",
+                  "type": "image",
+                  "at": [
+                    0,
+                    3
+                  ],
+                  "size": [
+                    14,
+                    14
+                  ],
+                  "texture": "asset://empires/ui_icons/range"
+                },
+                {
+                  "id": "stat_range",
+                  "type": "label",
+                  "at": [
+                    17,
+                    0
+                  ],
+                  "size": [
+                    32,
+                    22
+                  ],
+                  "text": "",
+                  "font": "asset://empires/ui",
+                  "font_size": 10,
+                  "text_color": "#ffffff",
+                  "text_vertical_alignment": "center"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sell",
+          "type": "button",
+          "at": [
+            132,
+            80
+          ],
+          "size": [
+            112,
+            25
+          ],
+          "text": "SELL",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#ef4242",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "type": "button",
+      "at": [
+        418,
+        607
+      ],
+      "size": [
+        48,
+        48
+      ],
+      "text": "",
+      "font": "asset://empires/ui",
+      "font_size": 15,
+      "action": "empires_action",
+      "background_color": "#292929ee",
+      "hover_color": "#505050",
+      "text_color": "#ffffff",
+      "corner_radius": 5,
+      "border_width": 1,
+      "border_color": "#777777",
+      "blocks_pointer": true,
+      "accessibility_label": "Stop unit / X",
+      "children": [
+        {
+          "id": "stop_symbol",
+          "type": "image",
+          "at": [
+            8,
+            5
+          ],
+          "size": [
+            32,
+            32
+          ],
+          "texture": "asset://empires/ui_icons/stop"
+        },
+        {
+          "id": "stop_key",
+          "type": "label",
+          "at": [
+            0,
+            36
+          ],
+          "size": [
+            48,
+            12
+          ],
+          "text": "X",
+          "font": "asset://empires/ui",
+          "font_size": 8,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center",
+          "text_alignment": "center"
+        }
+      ]
+    },
+    {
+      "id": "commands",
+      "type": "container",
+      "at": [
+        580,
+        513
+      ],
+      "size": [
+        180,
+        85
+      ],
+      "children": [
+        {
+          "id": "train_builder",
+          "type": "button",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            64,
+            72
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "builder: Builder / 70",
+          "children": [
+            {
+              "id": "train_builder_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                53
+              ],
+              "texture": "asset://empires/icons/builder"
+            },
+            {
+              "id": "train_builder_caption",
+              "type": "label",
+              "at": [
+                0,
+                51
+              ],
+              "size": [
+                64,
+                20
+              ],
+              "text": "Builder / 70",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "train_gunner",
+          "type": "button",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            64,
+            72
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "gunner: Gunner / 95",
+          "children": [
+            {
+              "id": "train_gunner_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                53
+              ],
+              "texture": "asset://empires/icons/gunner"
+            },
+            {
+              "id": "train_gunner_caption",
+              "type": "label",
+              "at": [
+                0,
+                51
+              ],
+              "size": [
+                64,
+                20
+              ],
+              "text": "Gunner / 95",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "train_tank",
+          "type": "button",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            64,
+            72
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "tank: Tank / 250",
+          "children": [
+            {
+              "id": "train_tank_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                53
+              ],
+              "texture": "asset://empires/icons/tank"
+            },
+            {
+              "id": "train_tank_caption",
+              "type": "label",
+              "at": [
+                0,
+                51
+              ],
+              "size": [
+                64,
+                20
+              ],
+              "text": "Tank / 250",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "train_boat",
+          "type": "button",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            64,
+            72
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "gunboat: Boat / 220",
+          "children": [
+            {
+              "id": "train_boat_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                53
+              ],
+              "texture": "asset://empires/icons/gunboat"
+            },
+            {
+              "id": "train_boat_caption",
+              "type": "label",
+              "at": [
+                0,
+                51
+              ],
+              "size": [
+                64,
+                20
+              ],
+              "text": "Boat / 220",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "train_builder_boat",
+          "type": "button",
+          "at": [
+            0,
+            0
+          ],
+          "size": [
+            64,
+            72
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "builder boat: Builder boat / 130",
+          "children": [
+            {
+              "id": "train_builder_boat_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                60,
+                53
+              ],
+              "texture": "asset://empires/icons/builder_boat"
+            },
+            {
+              "id": "train_builder_boat_caption",
+              "type": "label",
+              "at": [
+                0,
+                51
+              ],
+              "size": [
+                64,
+                20
+              ],
+              "text": "Builder boat / 130",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build_panel",
+      "type": "panel",
+      "at": [
+        1094,
+        220
+      ],
+      "size": [
+        181,
+        457
+      ],
+      "visible": false,
+      "background_color": "#292929f2",
+      "border_width": 1,
+      "border_color": "#909090",
+      "corner_radius": 5,
+      "blocks_pointer": true,
+      "children": [
+        {
+          "id": "build_title",
+          "type": "label",
+          "at": [
+            12,
+            3
+          ],
+          "size": [
+            155,
+            22
+          ],
+          "text": "BUILD MENU",
+          "font": "asset://empires/ui",
+          "font_size": 13,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "category_INCOME",
+          "type": "panel",
+          "at": [
+            5,
+            29
+          ],
+          "size": [
+            171,
+            19
+          ],
+          "background_color": "#69af38",
+          "corner_radius": 3,
+          "children": [
+            {
+              "id": "caption_INCOME",
+              "type": "label",
+              "at": [
+                6,
+                0
+              ],
+              "size": [
+                160,
+                19
+              ],
+              "text": "INCOME",
+              "font": "asset://empires/ui",
+              "font_size": 11,
+              "text_color": "#27302a",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_farm",
+          "type": "button",
+          "at": [
+            5,
+            52
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "farm: 120",
+          "children": [
+            {
+              "id": "build_farm_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/farm"
+            },
+            {
+              "id": "build_farm_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "120",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_farm_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_oil",
+          "type": "button",
+          "at": [
+            62,
+            52
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "oil pump: 280",
+          "children": [
+            {
+              "id": "build_oil_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/oil_pump"
+            },
+            {
+              "id": "build_oil_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "280",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_oil_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_mine",
+          "type": "button",
+          "at": [
+            119,
+            52
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "gold mine: 180",
+          "children": [
+            {
+              "id": "build_mine_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/gold_mine"
+            },
+            {
+              "id": "build_mine_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "180",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_mine_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_rig",
+          "type": "button",
+          "at": [
+            5,
+            116
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "oil rig: 600",
+          "children": [
+            {
+              "id": "build_rig_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/oil_rig"
+            },
+            {
+              "id": "build_rig_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "600",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_rig_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "category_CIVILIAN",
+          "type": "panel",
+          "at": [
+            5,
+            184
+          ],
+          "size": [
+            171,
+            19
+          ],
+          "background_color": "#ab895d",
+          "corner_radius": 3,
+          "children": [
+            {
+              "id": "caption_CIVILIAN",
+              "type": "label",
+              "at": [
+                6,
+                0
+              ],
+              "size": [
+                160,
+                19
+              ],
+              "text": "CIVILIAN",
+              "font": "asset://empires/ui",
+              "font_size": 11,
+              "text_color": "#27302a",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_house",
+          "type": "button",
+          "at": [
+            5,
+            207
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "house: 100",
+          "children": [
+            {
+              "id": "build_house_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/house"
+            },
+            {
+              "id": "build_house_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "100",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_house_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_hospital",
+          "type": "button",
+          "at": [
+            62,
+            207
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "hospital: 180",
+          "children": [
+            {
+              "id": "build_hospital_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/hospital"
+            },
+            {
+              "id": "build_hospital_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "180",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_hospital_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "category_PRODUCE",
+          "type": "panel",
+          "at": [
+            5,
+            275
+          ],
+          "size": [
+            171,
+            19
+          ],
+          "background_color": "#4e69a9",
+          "corner_radius": 3,
+          "children": [
+            {
+              "id": "caption_PRODUCE",
+              "type": "label",
+              "at": [
+                6,
+                0
+              ],
+              "size": [
+                160,
+                19
+              ],
+              "text": "PRODUCE",
+              "font": "asset://empires/ui",
+              "font_size": 11,
+              "text_color": "#27302a",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_camp",
+          "type": "button",
+          "at": [
+            5,
+            298
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "training camp: 180",
+          "children": [
+            {
+              "id": "build_camp_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/training_camp"
+            },
+            {
+              "id": "build_camp_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "180",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_camp_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_factory",
+          "type": "button",
+          "at": [
+            62,
+            298
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "vehicle factory: 320",
+          "children": [
+            {
+              "id": "build_factory_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/vehicle_factory"
+            },
+            {
+              "id": "build_factory_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "320",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_factory_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_harbor",
+          "type": "button",
+          "at": [
+            119,
+            298
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "harbor: 220",
+          "children": [
+            {
+              "id": "build_harbor_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/harbor"
+            },
+            {
+              "id": "build_harbor_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "220",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_harbor_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "category_DEFENSE",
+          "type": "panel",
+          "at": [
+            5,
+            366
+          ],
+          "size": [
+            171,
+            19
+          ],
+          "background_color": "#b8bf98",
+          "corner_radius": 3,
+          "children": [
+            {
+              "id": "caption_DEFENSE",
+              "type": "label",
+              "at": [
+                6,
+                0
+              ],
+              "size": [
+                160,
+                19
+              ],
+              "text": "DEFENSE",
+              "font": "asset://empires/ui",
+              "font_size": 11,
+              "text_color": "#27302a",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_turret",
+          "type": "button",
+          "at": [
+            5,
+            389
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "turret: 200",
+          "children": [
+            {
+              "id": "build_turret_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/turret"
+            },
+            {
+              "id": "build_turret_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "200",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_turret_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "build_wall",
+          "type": "button",
+          "at": [
+            62,
+            389
+          ],
+          "size": [
+            53,
+            60
+          ],
+          "text": "",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true,
+          "accessibility_label": "wall: 45",
+          "children": [
+            {
+              "id": "build_wall_icon",
+              "type": "image",
+              "at": [
+                2,
+                0
+              ],
+              "size": [
+                49,
+                41
+              ],
+              "texture": "asset://empires/icons/wall"
+            },
+            {
+              "id": "build_wall_caption",
+              "type": "label",
+              "at": [
+                0,
+                39
+              ],
+              "size": [
+                53,
+                20
+              ],
+              "text": "45",
+              "font": "asset://empires/ui",
+              "font_size": 10,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center",
+              "text_alignment": "center"
+            },
+            {
+              "id": "build_wall_limit",
+              "type": "label",
+              "at": [
+                30,
+                2
+              ],
+              "size": [
+                22,
+                12
+              ],
+              "text": "",
+              "font": "asset://empires/ui",
+              "font_size": 8,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lobby",
+      "type": "panel",
+      "at": [
+        0,
+        0
+      ],
+      "size": [
+        1280,
+        720
+      ],
+      "background_color": "#0b0b0bf5",
+      "blocks_pointer": true,
+      "children": [
+        {
+          "id": "lobby_title",
+          "type": "label",
+          "at": [
+            22,
+            14
+          ],
+          "size": [
+            245,
+            40
+          ],
+          "text": "EMPIRES",
+          "font": "asset://empires/ui",
+          "font_size": 26,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "play_tab",
+          "type": "panel",
+          "at": [
+            584,
+            10
+          ],
+          "size": [
+            112,
+            48
+          ],
+          "background_color": "#df245f",
+          "corner_radius": 4,
+          "children": [
+            {
+              "id": "play_tab_caption",
+              "type": "label",
+              "at": [
+                34,
+                3
+              ],
+              "size": [
+                80,
+                42
+              ],
+              "text": "PLAY",
+              "font": "asset://empires/ui",
+              "font_size": 23,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            }
+          ]
+        },
+        {
+          "id": "close_lobby",
+          "type": "button",
+          "at": [
+            1150,
+            18
+          ],
+          "size": [
+            106,
+            34
+          ],
+          "text": "BACK",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        },
+        {
+          "id": "lobby_solo",
+          "type": "button",
+          "at": [
+            399,
+            76
+          ],
+          "size": [
+            150,
+            34
+          ],
+          "text": "SKIRMISH",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        },
+        {
+          "id": "lobby_custom",
+          "type": "button",
+          "at": [
+            555,
+            76
+          ],
+          "size": [
+            150,
+            34
+          ],
+          "text": "CUSTOM",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        },
+        {
+          "id": "lobby_servers",
+          "type": "button",
+          "at": [
+            711,
+            76
+          ],
+          "size": [
+            150,
+            34
+          ],
+          "text": "SERVERS",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#292929ee",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        },
+        {
+          "id": "connection_status",
+          "type": "label",
+          "at": [
+            20,
+            130
+          ],
+          "size": [
+            248,
+            72
+          ],
+          "text": "Not connected",
+          "font": "asset://empires/ui",
+          "font_size": 13,
+          "text_color": "#b2b2b2",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "name_caption",
+          "type": "label",
+          "at": [
+            20,
+            213
+          ],
+          "size": [
+            230,
+            21
+          ],
+          "text": "COMMANDER",
+          "font": "asset://empires/ui",
+          "font_size": 12,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "player_name",
+          "type": "text_input",
+          "at": [
+            20,
+            239
+          ],
+          "size": [
+            230,
+            34
+          ],
+          "text": "Commander",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "background_color": "#343434",
+          "text_color": "#ffffff"
+        },
+        {
+          "id": "server_label",
+          "type": "label",
+          "at": [
+            20,
+            303
+          ],
+          "size": [
+            230,
+            22
+          ],
+          "text": "Server address / port",
+          "font": "asset://empires/ui",
+          "font_size": 12,
+          "text_color": "#ffffff",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "server_host",
+          "type": "text_input",
+          "at": [
+            20,
+            332
+          ],
+          "size": [
+            230,
+            34
+          ],
+          "text": "127.0.0.1",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "background_color": "#343434",
+          "text_color": "#ffffff"
+        },
+        {
+          "id": "server_port",
+          "type": "text_input",
+          "at": [
+            20,
+            375
+          ],
+          "size": [
+            98,
+            34
+          ],
+          "text": "39430",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "background_color": "#343434",
+          "text_color": "#ffffff"
+        },
+        {
+          "id": "connect",
+          "type": "button",
+          "at": [
+            128,
+            375
+          ],
+          "size": [
+            122,
+            34
+          ],
+          "text": "CONNECT",
+          "font": "asset://empires/ui",
+          "font_size": 15,
+          "action": "empires_action",
+          "background_color": "#177fb2",
+          "hover_color": "#505050",
+          "text_color": "#ffffff",
+          "corner_radius": 5,
+          "border_width": 1,
+          "border_color": "#777777",
+          "blocks_pointer": true
+        },
+        {
+          "id": "secure_label",
+          "type": "label",
+          "at": [
+            20,
+            422
+          ],
+          "size": [
+            230,
+            48
+          ],
+          "text": "Encrypted lobby, game and node links",
+          "font": "asset://empires/ui",
+          "font_size": 12,
+          "text_color": "#a6c4ac",
+          "text_vertical_alignment": "center"
+        },
+        {
+          "id": "lobby_content",
+          "type": "panel",
+          "at": [
+            292,
+            134
+          ],
+          "size": [
+            814,
+            516
+          ],
+          "background_color": "#161616e8",
+          "border_width": 1,
+          "border_color": "#484848",
+          "corner_radius": 6,
+          "children": [
+            {
+              "id": "browser_title",
+              "type": "label",
+              "at": [
+                20,
+                12
+              ],
+              "size": [
+                760,
+                30
+              ],
+              "text": "CUSTOM MATCHES",
+              "font": "asset://empires/ui",
+              "font_size": 23,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "node_cycle",
+              "type": "button",
+              "at": [
+                20,
+                58
+              ],
+              "size": [
+                774,
+                34
+              ],
+              "text": "Node: connect first",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "room_list",
+              "type": "container",
+              "at": [
+                20,
+                105
+              ],
+              "size": [
+                774,
+                244
+              ]
+            },
+            {
+              "id": "room_next",
+              "type": "button",
+              "at": [
+                652,
+                352
+              ],
+              "size": [
+                142,
+                26
+              ],
+              "text": "More rooms",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "map_next",
+              "type": "button",
+              "at": [
+                20,
+                351
+              ],
+              "size": [
+                430,
+                27
+              ],
+              "text": "Map: Verdant Frontier  >",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "room_status",
+              "type": "label",
+              "at": [
+                20,
+                384
+              ],
+              "size": [
+                774,
+                42
+              ],
+              "text": "Connect to browse rooms, or play a solo skirmish.",
+              "font": "asset://empires/ui",
+              "font_size": 13,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "room_name",
+              "type": "text_input",
+              "at": [
+                20,
+                438
+              ],
+              "size": [
+                245,
+                34
+              ],
+              "text": "Frontier skirmish",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "background_color": "#343434",
+              "text_color": "#ffffff"
+            },
+            {
+              "id": "room_password",
+              "type": "text_input",
+              "at": [
+                279,
+                438
+              ],
+              "size": [
+                185,
+                34
+              ],
+              "text": "",
+              "placeholder": "Optional password",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "background_color": "#343434",
+              "text_color": "#ffffff"
+            },
+            {
+              "id": "create",
+              "type": "button",
+              "at": [
+                478,
+                438
+              ],
+              "size": [
+                148,
+                34
+              ],
+              "text": "CREATE",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#248f3d",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "start",
+              "type": "button",
+              "at": [
+                640,
+                438
+              ],
+              "size": [
+                154,
+                34
+              ],
+              "text": "START",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#177fb2",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "leave",
+              "type": "button",
+              "at": [
+                640,
+                480
+              ],
+              "size": [
+                154,
+                28
+              ],
+              "text": "LEAVE ROOM",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            }
+          ]
+        },
+        {
+          "id": "solo_content",
+          "type": "panel",
+          "at": [
+            292,
+            134
+          ],
+          "size": [
+            814,
+            516
+          ],
+          "visible": false,
+          "background_color": "#161616e8",
+          "border_width": 1,
+          "border_color": "#484848",
+          "corner_radius": 6,
+          "children": [
+            {
+              "id": "solo_title",
+              "type": "label",
+              "at": [
+                24,
+                18
+              ],
+              "size": [
+                760,
+                36
+              ],
+              "text": "SOLO SKIRMISH",
+              "font": "asset://empires/ui",
+              "font_size": 25,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "solo_core",
+              "type": "image",
+              "at": [
+                94,
+                72
+              ],
+              "size": [
+                235,
+                235
+              ],
+              "texture": "asset://empires/icons/core"
+            },
+            {
+              "id": "solo_troops",
+              "type": "image",
+              "at": [
+                435,
+                72
+              ],
+              "size": [
+                235,
+                235
+              ],
+              "texture": "asset://empires/icons/gunner"
+            },
+            {
+              "id": "solo_map_next",
+              "type": "button",
+              "at": [
+                220,
+                312
+              ],
+              "size": [
+                370,
+                36
+              ],
+              "text": "Verdant Frontier  >",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "solo_map_description",
+              "type": "label",
+              "at": [
+                70,
+                360
+              ],
+              "size": [
+                674,
+                42
+              ],
+              "text": "Broad lowlands, northern terraces and a defensible eastern plateau.",
+              "font": "asset://empires/ui",
+              "font_size": 14,
+              "text_color": "#ffffff",
+              "text_vertical_alignment": "center"
+            },
+            {
+              "id": "solo_seats",
+              "type": "button",
+              "at": [
+                220,
+                403
+              ],
+              "size": [
+                370,
+                28
+              ],
+              "text": "6 PLAYERS / empty seats become AI",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#292929ee",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            },
+            {
+              "id": "solo",
+              "type": "button",
+              "at": [
+                230,
+                449
+              ],
+              "size": [
+                350,
+                50
+              ],
+              "text": "PLAY VS AI",
+              "font": "asset://empires/ui",
+              "font_size": 15,
+              "action": "empires_action",
+              "background_color": "#248f3d",
+              "hover_color": "#505050",
+              "text_color": "#ffffff",
+              "corner_radius": 5,
+              "border_width": 1,
+              "border_color": "#777777",
+              "blocks_pointer": true
+            }
+          ]
+        },
+        {
+          "id": "lobby_footer",
+          "type": "label",
+          "at": [
+            20,
+            678
+          ],
+          "size": [
+            900,
+            26
+          ],
+          "text": "DemiEngine / Hex strategy multiplayer probe",
+          "font": "asset://empires/ui",
+          "font_size": 13,
+          "text_color": "#929292",
+          "text_vertical_alignment": "center"
+        }
+      ]
+    },
+    {
+      "id": "selection_box",
+      "type": "panel",
+      "at": [
+        0,
+        0
+      ],
+      "size": [
+        0,
+        0
+      ],
+      "visible": false,
+      "background_color": "#42bded22",
+      "border_color": "#6ed9ff",
+      "border_width": 1,
+      "blocks_pointer": false,
+      "accessibility_hidden": true
+    }
+  ]
+}

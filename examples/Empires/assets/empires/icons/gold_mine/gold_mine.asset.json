@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/gold_mine/gold_mine.png",
+  "id": "asset://empires/icons/gold_mine",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "gold_mine.png",
+  "source_hash": "fnv1a64:a7da3e31db51b122",
+  "type": "Texture2D"
+}

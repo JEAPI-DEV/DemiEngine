@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "prefab://empires/oil",
+  "entities": [
+    {
+      "id": "root",
+      "components": { "Transform3D": {} },
+      "children": [
+        {
+          "id": "model",
+          "components": {
+            "Transform3D": { "position": [-0.00345350, -0.00000000, -0.05608350], "scale": [1.38138420, 1.38138420, 1.38138420] },
+            "MeshRenderer": { "model": "asset://empires/oil_pump" }
+          }
+        },
+        {
+          "id": "team",
+          "components": {
+            "Transform3D": { "position": [0, -0.035, 0], "scale": [1, 1, 1] },
+            "MeshRenderer": { "model": "asset://empires/selection_ring", "color": [0.15, 0.72, 0.95, 1], "casts_shadows": false }
+          }
+        }
+      ]
+    }
+  ]
+}

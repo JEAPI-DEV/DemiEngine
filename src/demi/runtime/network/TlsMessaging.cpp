@@ -25,6 +25,7 @@ namespace demi::runtime {
 namespace {
 
 constexpr std::size_t MaxFrame = 64 * 1024;
+constexpr std::size_t MaxQueuedOutputBytes = 1024 * 1024;
 
 // The matchmaking UI calls connect from the frame loop. Keep TCP setup out of it.
 int beginNonBlockingConnect(const std::string& host, const std::uint16_t port, int& socketFd, std::string& error) {
@@ -98,11 +99,23 @@ struct Connection {
   std::string input;
   std::deque<std::string> output;
   std::size_t outputOffset = 0;
+  std::size_t queuedOutputBytes = 0;
   bool handshakeComplete = false;
 
   Connection() { mbedtls_net_init(&net); mbedtls_ssl_init(&ssl); }
   ~Connection() { mbedtls_ssl_free(&ssl); mbedtls_net_free(&net); }
 };
+
+bool queueMessage(Connection& connection, const std::string& message) {
+  const std::size_t framedSize = message.size() + 4;
+  if (message.size() > MaxFrame ||
+      framedSize > MaxQueuedOutputBytes - connection.queuedOutputBytes) {
+    return false;
+  }
+  connection.output.push_back(frame(message));
+  connection.queuedOutputBytes += framedSize;
+  return true;
+}
 
 int pump(Connection& connection, std::vector<std::string>& messages) {
   if (!connection.handshakeComplete) {
@@ -120,6 +133,7 @@ int pump(Connection& connection, std::vector<std::string>& messages) {
     if (result == MBEDTLS_ERR_SSL_WANT_READ || result == MBEDTLS_ERR_SSL_WANT_WRITE) break;
     if (result <= 0) return result;
     connection.outputOffset += static_cast<std::size_t>(result);
+    connection.queuedOutputBytes -= static_cast<std::size_t>(result);
     if (connection.outputOffset == value.size()) {
       connection.output.pop_front();
       connection.outputOffset = 0;
@@ -241,9 +255,10 @@ void TlsServer::update() {
 
 bool TlsServer::send(const std::uint32_t clientId, const std::string& message) {
   const auto found = impl_->clients.find(clientId);
-  if (found == impl_->clients.end() || message.size() > MaxFrame) return false;
-  found->second->output.push_back(frame(message));
-  return true;
+  if (found == impl_->clients.end()) {
+    return false;
+  }
+  return queueMessage(*found->second, message);
 }
 void TlsServer::disconnect(const std::uint32_t clientId) {
   if (impl_->clients.erase(clientId) > 0) impl_->events.push_back({TlsEventType::Disconnected, clientId, {}});
@@ -317,8 +332,10 @@ void TlsClient::update() {
   if (result != 0) { impl_->error = tlsError(result); disconnect(); }
 }
 bool TlsClient::send(const std::string& message) {
-  if (!impl_->connection || message.size() > MaxFrame) return false;
-  impl_->connection->output.push_back(frame(message)); return true;
+  if (!impl_->connection) {
+    return false;
+  }
+  return queueMessage(*impl_->connection, message);
 }
 void TlsClient::disconnect() {
   if (impl_->connection) {

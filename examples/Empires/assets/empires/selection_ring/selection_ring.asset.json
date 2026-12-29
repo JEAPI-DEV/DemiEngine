@@ -1,0 +1,24 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../generated/assets/empires/selection_ring/selection_ring.glb",
+  "id": "asset://empires/selection_ring",
+  "importer": "gltf-model",
+  "importer_version": 1,
+  "settings": {
+    "model_import": {
+      "format_version": 1,
+      "import_animations": false,
+      "material_policy": "import",
+      "meters_per_unit": 1.0,
+      "optimize_meshes": true,
+      "preset": "static_prop",
+      "root_node": "preserve",
+      "source_forward": "+z",
+      "source_up": "+y"
+    }
+  },
+  "source": "selection_ring.glb",
+  "source_hash": "fnv1a64:4858285246c22303",
+  "type": "Model3D"
+}

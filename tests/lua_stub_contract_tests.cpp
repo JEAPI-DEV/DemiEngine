@@ -705,6 +705,7 @@ int main(int argc, char **argv) {
            "Sprite2D.set_color",
            "Input.key_pressed",
            "Input.mouse_delta",
+           "Input.mouse_scroll",
            "Input.ui_pointer_captured",
        }) {
     passed = requireStub(stubApis, api) && passed;

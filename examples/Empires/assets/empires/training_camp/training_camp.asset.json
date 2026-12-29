@@ -1,0 +1,24 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../generated/assets/empires/training_camp/training_camp.glb",
+  "id": "asset://empires/training_camp",
+  "importer": "gltf-model",
+  "importer_version": 1,
+  "settings": {
+    "model_import": {
+      "format_version": 1,
+      "import_animations": false,
+      "material_policy": "import",
+      "meters_per_unit": 0.001,
+      "optimize_meshes": true,
+      "preset": "static_prop",
+      "root_node": "preserve",
+      "source_forward": "+z",
+      "source_up": "+y"
+    }
+  },
+  "source": "training_camp.glb",
+  "source_hash": "fnv1a64:7459feb73db8c0fa",
+  "type": "Model3D"
+}

@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/oil_pump/oil_pump.png",
+  "id": "asset://empires/icons/oil_pump",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "oil_pump.png",
+  "source_hash": "fnv1a64:8ffb658618a020ae",
+  "type": "Texture2D"
+}

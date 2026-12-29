@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/wall/wall.png",
+  "id": "asset://empires/icons/wall",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "wall.png",
+  "source_hash": "fnv1a64:59a1459b354b4871",
+  "type": "Texture2D"
+}

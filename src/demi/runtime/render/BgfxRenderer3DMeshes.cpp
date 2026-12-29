@@ -331,10 +331,19 @@ bool BgfxRenderer3D::submitVisibleMeshes(
             [&](const GpuMesh3D &gpu, TextureHandle texture,
                 const PreparedMeshDraw3D &drawPrepared,
                 const ModelSectionKey &batchKey) {
+              const bool authoredInstances =
+                  source ? source->instances != nullptr
+                         : entity.hasComponent<MeshInstances3DComponent>();
+              const bool ordinaryStaticModel =
+                  !mesh->model.empty() && !visible.terrainSurface &&
+                  !(source ? source->terrain != nullptr
+                           : entity.hasComponent<TerrainRenderLod>());
+              // Imported material sections can share geometry/state across
+              // ordinary entities too. Requiring MeshInstances3D here made
+              // identical PBR props issue one draw per entity and section.
               const bool sharedStaticInstances =
-                  (source ? source->instances != nullptr
-                          : entity.hasComponent<MeshInstances3DComponent>()) &&
-                  !player && dents.empty() && !fade &&
+                  (authoredInstances || ordinaryStaticModel) && !player &&
+                  dents.empty() && !fade &&
                   !drawPrepared.surface.transparent() &&
                   !(material && material->program);
               if (!sharedStaticInstances) {

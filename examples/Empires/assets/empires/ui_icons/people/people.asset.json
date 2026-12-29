@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/ui_icons/people/people.png",
+  "id": "asset://empires/ui_icons/people",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "people.png",
+  "source_hash": "fnv1a64:e34d0e278ad61d00",
+  "type": "Texture2D"
+}

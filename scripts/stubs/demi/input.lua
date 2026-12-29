@@ -109,6 +109,12 @@ function Input.mouse_position() end
 ---@return number dx
 ---@return number dy
 function Input.mouse_delta() end
+---Wheel/trackpad delta accumulated this frame, in scroll steps. Positive Y
+---scrolls up. Fractional values are preserved; reading does not consume them.
+---Returns zero when idle. Check ui_pointer_captured before using it for gameplay.
+---@return number x
+---@return number y
+function Input.mouse_scroll() end
 ---@return number x
 ---@return number y
 function Input.mouse_world_position() end

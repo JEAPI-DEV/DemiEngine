@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/house/house.png",
+  "id": "asset://empires/icons/house",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "house.png",
+  "source_hash": "fnv1a64:07e003c7142e9bda",
+  "type": "Texture2D"
+}

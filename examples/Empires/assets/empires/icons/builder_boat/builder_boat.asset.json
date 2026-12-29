@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/builder_boat/builder_boat.png",
+  "id": "asset://empires/icons/builder_boat",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "builder_boat.png",
+  "source_hash": "fnv1a64:db6af15b00029c4f",
+  "type": "Texture2D"
+}

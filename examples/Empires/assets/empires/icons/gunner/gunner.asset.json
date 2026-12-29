@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/gunner/gunner.png",
+  "id": "asset://empires/icons/gunner",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "gunner.png",
+  "source_hash": "fnv1a64:f0d7e7a0d041af15",
+  "type": "Texture2D"
+}

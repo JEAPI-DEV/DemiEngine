@@ -530,6 +530,7 @@ public:
   [[nodiscard]] bool isMouseDown(const std::string &button) const;
   [[nodiscard]] Vec2 mousePosition() const;
   [[nodiscard]] Vec2 mouseDelta() const;
+  [[nodiscard]] Vec2 mouseScroll() const;
   [[nodiscard]] Vec2 mouseWorldPosition() const;
   [[nodiscard]] Vec2 viewportSize() const;
   [[nodiscard]] bool uiPointerCaptured(std::int64_t pointerId = 0) const;

@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/ui_icons/cancel/cancel.png",
+  "id": "asset://empires/ui_icons/cancel",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "cancel.png",
+  "source_hash": "fnv1a64:2c06c692cdce374f",
+  "type": "Texture2D"
+}

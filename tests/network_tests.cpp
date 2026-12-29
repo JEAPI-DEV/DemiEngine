@@ -128,6 +128,42 @@ bool testTlsMessaging() {
     std::cerr << "TLS framed messages did not round-trip.\n";
     return false;
   }
+  // A stalled application must not accumulate unbounded snapshot buffers.
+  // Fifteen maximum-sized frames fit in 1 MiB; the next frame does not.
+  const std::string snapshot(64 * 1024, 's');
+  for (int index = 0; index < 15; ++index) {
+    if (!client.send(snapshot) || !server.send(*clientId, snapshot)) {
+      std::cerr << "TLS rejected a frame below its pending-byte limit.\n";
+      return false;
+    }
+  }
+  if (client.send(snapshot) || server.send(*clientId, snapshot)) {
+    std::cerr << "TLS exceeded its pending-byte limit.\n";
+    return false;
+  }
+  int clientSnapshots = 0;
+  int serverSnapshots = 0;
+  for (int iteration = 0; iteration < 1000 &&
+       (clientSnapshots < 15 || serverSnapshots < 15); ++iteration) {
+    server.update();
+    client.update();
+    for (const auto& event : server.drainEvents()) {
+      if (event.message == snapshot) {
+        ++serverSnapshots;
+      }
+    }
+    for (const auto& event : client.drainEvents()) {
+      if (event.message == snapshot) {
+        ++clientSnapshots;
+      }
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  if (clientSnapshots != 15 || serverSnapshots != 15 ||
+      !client.send(snapshot) || !server.send(*clientId, snapshot)) {
+    std::cerr << "TLS did not recover queue capacity after draining frames.\n";
+    return false;
+  }
   return true;
 }
 

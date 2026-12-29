@@ -14,7 +14,7 @@ This directory keeps material that has a different job:
   movement from the CPU-selected voxel-HLOD renderer to GPU-driven culling,
   GPU voxel hierarchy traversal, world-space streamed forest tiles and voxel GI.
 
-- [Empires multiplayer probe](empires-multiplayer-probe.md) records the Mini Empires-inspired hex RTS example, its encrypted TLS lobby/DTLS game nodes, seed/leaf routing, test evidence, and engine gaps found.
+- [Empires multiplayer probe](empires-multiplayer-probe.md) records the Mini Empires-inspired hex RTS example, its encrypted TLS lobby/game/node traffic, seed/leaf routing, test evidence, and engine gaps found.
 
 - [Subsystem connection map](subsystem-map.html) is a self-contained interactive HTML map of every
   source-level engine subsystem, its direct include dependencies/dependents, coupling metrics, the

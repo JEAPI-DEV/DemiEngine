@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/builder/builder.png",
+  "id": "asset://empires/icons/builder",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "builder.png",
+  "source_hash": "fnv1a64:6f4e7f08cab1e269",
+  "type": "Texture2D"
+}

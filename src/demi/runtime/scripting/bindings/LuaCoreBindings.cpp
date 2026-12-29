@@ -183,6 +183,10 @@ void LuaCoreBindingModule::install(LuaScriptHost& host, lua_State* state) const 
   input.set_function("mouse_down", [&host](const std::string& button) { return host.isMouseDown(button); });
   input.set_function("mouse_position", [&host] { const Vec2 value = host.mousePosition(); return std::tuple{value.x, value.y}; });
   input.set_function("mouse_delta", [&host] { const Vec2 value = host.mouseDelta(); return std::tuple{value.x, value.y}; });
+  input.set_function("mouse_scroll", [&host] {
+    const Vec2 value = host.mouseScroll();
+    return std::tuple{value.x, value.y};
+  });
   input.set_function("mouse_world_position", [&host] { const Vec2 value = host.mouseWorldPosition(); return std::tuple{value.x, value.y}; });
   input.set_function("viewport_size", [&host] { const Vec2 value = host.viewportSize(); return std::tuple{value.x, value.y}; });
   input.set_function("ui_pointer_captured", [&host](sol::optional<std::int64_t> pointer) { return host.uiPointerCaptured(pointer.value_or(0)); });

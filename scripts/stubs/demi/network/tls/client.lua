@@ -12,6 +12,8 @@ function TlsClient.connect(host, port, trusted_certificate, server_name) end
 function TlsClient.events() end
 ---@param message string
 ---@return boolean
+---False when no connection exists, the frame exceeds 64 KiB, or queued output
+---would exceed 1 MiB. Callers must handle failure rather than retrying endlessly.
 function TlsClient.send(message) end
 function TlsClient.disconnect() end
 ---@return boolean

@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/training_camp/training_camp.png",
+  "id": "asset://empires/icons/training_camp",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "training_camp.png",
+  "source_hash": "fnv1a64:69c2886f96ad6492",
+  "type": "Texture2D"
+}

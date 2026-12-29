@@ -20,6 +20,10 @@ Vec2 LuaScriptHost::mouseDelta() const {
   return input_ != nullptr ? input_->mouseDelta : Vec2{};
 }
 
+Vec2 LuaScriptHost::mouseScroll() const {
+  return input_ != nullptr ? input_->mouseScroll : Vec2{};
+}
+
 Vec2 LuaScriptHost::mouseWorldPosition() const {
   if (input_ == nullptr || world_ == nullptr)
     return {};

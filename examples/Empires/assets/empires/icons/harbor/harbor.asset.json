@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/harbor/harbor.png",
+  "id": "asset://empires/icons/harbor",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "harbor.png",
+  "source_hash": "fnv1a64:c0a0e612e04378d8",
+  "type": "Texture2D"
+}

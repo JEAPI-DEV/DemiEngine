@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/core/core.png",
+  "id": "asset://empires/icons/core",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "core.png",
+  "source_hash": "fnv1a64:2e4628f82c9cacb9",
+  "type": "Texture2D"
+}

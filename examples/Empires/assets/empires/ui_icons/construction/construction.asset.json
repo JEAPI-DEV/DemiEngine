@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/ui_icons/construction/construction.png",
+  "id": "asset://empires/ui_icons/construction",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "construction.png",
+  "source_hash": "fnv1a64:db5b1174f1646abf",
+  "type": "Texture2D"
+}

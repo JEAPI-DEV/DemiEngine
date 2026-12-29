@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../generated/assets/empires/ui/Roboto-Regular.ttf",
+  "id": "asset://empires/ui",
+  "importer": "font",
+  "importer_version": 1,
+  "settings": {},
+  "source": "Roboto-Regular.ttf",
+  "source_hash": "fnv1a64:884cc8f5cc1313fe",
+  "type": "Font2D"
+}

@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/ui_icons/army/army.png",
+  "id": "asset://empires/ui_icons/army",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "army.png",
+  "source_hash": "fnv1a64:5a15093829b962ae",
+  "type": "Texture2D"
+}

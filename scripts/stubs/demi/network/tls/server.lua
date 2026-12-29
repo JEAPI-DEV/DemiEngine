@@ -18,6 +18,8 @@ function TlsServer.events() end
 ---@param client_id integer
 ---@param message string
 ---@return boolean
+---False when the client is absent, the frame exceeds 64 KiB, or queued output
+---would exceed 1 MiB. Disconnect or apply application backpressure on failure.
 function TlsServer.send(client_id, message) end
 ---@param client_id integer
 function TlsServer.disconnect(client_id) end

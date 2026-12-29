@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/farm/farm.png",
+  "id": "asset://empires/icons/farm",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "farm.png",
+  "source_hash": "fnv1a64:6a51a84d26ada6bf",
+  "type": "Texture2D"
+}

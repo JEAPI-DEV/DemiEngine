@@ -2,6 +2,23 @@
 
 ## Current architectural work
 
+The [Empires multiplayer probe](docs/empires-multiplayer-probe.md) adds playable
+client/server examples, verified-TLS seed/leaf routing, imported Blender hexes and
+animated strategy actors. Its record includes focused qualification and the shared
+TLS backpressure / Vulkan resize allocation corrections found during the probe.
+The example now includes five distinct six-seat elevation maps, offshore oil,
+raised crossings, constrained terrace climbing,
+smooth wheel zoom into overhead view, and imported original HUD symbols. The wheel
+query is a shared Lua input API; map recipes and strategic rules remain in Lua.
+Population uses 5 initial slots and up to eight +5 Houses (45 maximum); large
+snapshots cross multiple bounded TLS messages and publish complete ticks atomically.
+Land area and spawn spacing now expand together, with roughly 2.5 times as much land.
+Flush tile profiles and same-height bridge landings are checked in rendered close-ups;
+left drag box-selects troops and right drag cancels then pans the camera.
+Command spots and AI route ribbons work in solo/TLS matches. Static model batching,
+spatial terrain instances and one declared startup group address measured rendering
+and loading costs; the probe record retains p95/p99 traces and unresolved CPU spikes.
+
 **GPU foliage WIP:** resume from [the restart handoff](docs/gpu-foliage-resume.md).
 The terrain-cache retention experiment currently has an unresolved native texture
 allocation failure; it is not a qualified stable fix. Evidence now uses persistent

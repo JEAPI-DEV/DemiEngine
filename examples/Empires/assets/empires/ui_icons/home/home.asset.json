@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/ui_icons/home/home.png",
+  "id": "asset://empires/ui_icons/home",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "home.png",
+  "source_hash": "fnv1a64:03941b1490473369",
+  "type": "Texture2D"
+}

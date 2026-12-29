@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/minimaps/1001/1001.png",
+  "id": "asset://empires/minimaps/1001",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "1001.png",
+  "source_hash": "fnv1a64:8c92151c42e3a964",
+  "type": "Texture2D"
+}

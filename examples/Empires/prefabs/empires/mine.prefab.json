@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "id": "prefab://empires/mine",
+  "entities": [
+    {
+      "id": "root",
+      "components": { "Transform3D": {} },
+      "children": [
+        {
+          "id": "model",
+          "components": {
+            "Transform3D": { "position": [-0.00000000, -0.00000000, -0.14587870], "scale": [0.72580650, 0.72580650, 0.72580650] },
+            "MeshRenderer": { "model": "asset://empires/gold_mine" }
+          }
+        },
+        {
+          "id": "team",
+          "components": {
+            "Transform3D": { "position": [0, -0.035, 0], "scale": [1, 1, 1] },
+            "MeshRenderer": { "model": "asset://empires/selection_ring", "color": [0.15, 0.72, 0.95, 1], "casts_shadows": false }
+          }
+        }
+      ]
+    }
+  ]
+}

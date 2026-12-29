@@ -184,6 +184,10 @@ local Network = require("demi.network")
 
 local Probe = {}
 function Probe:on_start()
+  local scroll_x, scroll_y = Input.mouse_scroll()
+  assert(scroll_x == 1.25 and scroll_y == -0.5)
+  local repeated_x, repeated_y = Input.mouse_scroll()
+  assert(repeated_x == scroll_x and repeated_y == scroll_y)
   local instance = Prefab.instantiate("prefab://pending_probe", {id = "pending_lua_prefab"})
   local root = "pending_lua_prefab/root"
   if instance and Entity.exists(root) and Entity.find(root) == root and
@@ -674,6 +678,7 @@ return PropProbe
 
   runtime::InputState input;
   input.mousePosition = runtime::Vec2{.x = 25.0F, .y = 50.0F};
+  input.mouseScroll = runtime::Vec2{.x = 1.25F, .y = -0.5F};
 
   // The composition root owns the prefab service and injects it; the host no
   // longer constructs one, so a test that exercises prefab instantiation has to

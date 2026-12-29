@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/turret/turret.png",
+  "id": "asset://empires/icons/turret",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "turret.png",
+  "source_hash": "fnv1a64:ca9205b9dfb837d9",
+  "type": "Texture2D"
+}

@@ -114,7 +114,8 @@ for _, g in ipairs(Input.gestures()) do
 end
 
 print(Input.touch_count())</code></pre>
-<p>Both return arrays (empty when nothing happened this frame). Related helpers: <code>Input.mouse_down</code>, <code>mouse_position</code>, <code>mouse_delta</code>, <code>mouse_world_position</code>, <code>viewport_size</code>, <code>ui_pointer_captured</code> (true when a HUD control owns the pointer), <code>text_entered</code>, <code>set_text_input_active</code>.</p>
+<p>Both return arrays (empty when nothing happened this frame). Related helpers: <code>Input.mouse_down</code>, <code>mouse_position</code>, <code>mouse_delta</code>, <code>mouse_scroll</code>, <code>mouse_world_position</code>, <code>viewport_size</code>, <code>ui_pointer_captured</code> (true when a HUD control owns the pointer), <code>text_entered</code>, <code>set_text_input_active</code>.</p>
+<p><code>local sx, sy = Input.mouse_scroll()</code> returns this frame's accumulated wheel or trackpad movement in scroll steps, including fractional values. Positive Y scrolls up; idle frames return zero. Reading does not consume the delta. Check <code>Input.ui_pointer_captured()</code> before applying gameplay zoom so scrolling a HUD control does not also move the camera.</p>
 
 <h2>Deterministic replay</h2>
 <p>Replay fixtures record action frames and re-apply them through the authored context filter. Enabled recorded actions take precedence over physical bindings. The project fixed timestep must match the fixture.</p>

@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/vehicle_factory/vehicle_factory.png",
+  "id": "asset://empires/icons/vehicle_factory",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "vehicle_factory.png",
+  "source_hash": "fnv1a64:d48348cf5c040ec4",
+  "type": "Texture2D"
+}

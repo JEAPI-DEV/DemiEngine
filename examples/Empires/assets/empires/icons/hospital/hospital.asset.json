@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/hospital/hospital.png",
+  "id": "asset://empires/icons/hospital",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "hospital.png",
+  "source_hash": "fnv1a64:428847a0ce1d52e3",
+  "type": "Texture2D"
+}

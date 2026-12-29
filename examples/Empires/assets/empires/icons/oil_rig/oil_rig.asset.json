@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/oil_rig/oil_rig.png",
+  "id": "asset://empires/icons/oil_rig",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "oil_rig.png",
+  "source_hash": "fnv1a64:4e183104b8d1ab33",
+  "type": "Texture2D"
+}

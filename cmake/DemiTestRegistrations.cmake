@@ -47,6 +47,9 @@ add_test(NAME demi-bgfx-vk-pipeline-ownership-tests
 add_test(NAME demi-bgfx-vk-program-bindings-tests
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bgfx_vk_program_bindings_tests.py"
     "${bgfx_SOURCE_DIR}/bgfx/src/renderer_vk.cpp" "${CMAKE_CXX_COMPILER}")
+add_test(NAME demi-bgfx-vk-swapchain-allocation-tests
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/bgfx_vk_swapchain_allocation_tests.py"
+    "${bgfx_SOURCE_DIR}/bgfx/src/renderer_vk.cpp" "${CMAKE_CXX_COMPILER}")
 
 add_test(NAME demi-headless-e2e-tests
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/headless_e2e_tests.py" $<TARGET_FILE:demi>)
@@ -281,6 +284,8 @@ set_tests_properties(demi-gpu-skinning3d-tests PROPERTIES ENVIRONMENT "DEMI_GPU_
 add_test(NAME demi-mesh-deformation3d-tests COMMAND demi-mesh-deformation3d-tests)
 add_test(NAME demi-mesh-geometry3d-tests COMMAND demi-mesh-geometry3d-tests)
 add_test(NAME demi-bgfx-renderer3d-tests COMMAND demi-bgfx-renderer3d-tests)
+add_test(NAME demi-bgfx-static-model-batching-tests
+  COMMAND demi-bgfx-renderer3d-tests --static-model-batching)
 add_test(NAME demi-gpu-instance-compaction-tests COMMAND demi-gpu-instance-compaction-tests)
 set_tests_properties(demi-gpu-instance-compaction-tests PROPERTIES TIMEOUT 120 ENVIRONMENT "DEMI_GPU_INSTANCE_CULL=1")
 add_test(NAME demi-foliage-voxel-gpu3d-tests COMMAND demi-foliage-voxel-gpu3d-tests)

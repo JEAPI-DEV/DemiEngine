@@ -1,0 +1,12 @@
+{
+  "dependencies": [],
+  "format_version": 1,
+  "generated_output": "../../../../generated/assets/empires/icons/gunboat/gunboat.png",
+  "id": "asset://empires/icons/gunboat",
+  "importer": "image",
+  "importer_version": 1,
+  "settings": {},
+  "source": "gunboat.png",
+  "source_hash": "fnv1a64:c38215d47f92e24e",
+  "type": "Texture2D"
+}

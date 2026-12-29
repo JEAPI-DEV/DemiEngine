@@ -17,7 +17,7 @@
 <ul>
   <li>Use glTF/GLB for renderable <code>Model3D</code> assets. The importer recognizes additional extensions, but the current renderer's geometry loaders use glTF/GLB; see <a href="{{ path('docs_page', {slug: 'models-and-meshes'}) }}">Models &amp; meshes</a>.</li>
   <li>LOD models are separate authored models that share clip names and durations.</li>
-  <li><code>MeshInstances3D</code> draws many copies of one model efficiently.</li>
+  <li><code>MeshInstances3D</code> draws many copies of one model efficiently. Spatially group repeated static terrain and props so each group keeps useful culling bounds. Matching opaque imported model sections also batch across ordinary entities; animation, transparent surfaces, custom shader programs, deformations and fades keep their own draw paths.</li>
   <li><code>WorldText3D</code> places world-space labels.</li>
   <li><code>demi.mesh.procedural</code> and <code>demi.voxel.world</code> build runtime geometry.</li>
 </ul>
@@ -118,6 +118,7 @@ local wx, wy, wz = Camera3D.screen_to_world(id, mx, my, viewport_w, viewport_h, 
   <li><code>Dentable3D</code> — opt-in mesh denting.</li>
 </ul>
 <p>MSAA resolves and render-scale presentation preserve the scene's display colors when no post effects are enabled. An omitted or neutral <code>PostProcessStack</code> does not apply a second tone-mapping curve to panorama skies or HUD content. Enabled color effects grade in linear light and use the ACES fitted curve, which preserves neutral gray. Underwater attenuation still applies independently of color grading.</p>
+<p>On Vulkan, window resize retires the previous swapchain attachments before replacing them. Under device-memory pressure the backend reclaims retired allocation caches and may reduce multisampling to keep presentation available. Incomplete framebuffers are not submitted; a later resize can retry when memory becomes available. This behavior does not change the authored quality setting.</p>
 <pre><code>local Deform = require("demi.mesh.deformation")
 
 local accepted, error = Deform.dent(id, {

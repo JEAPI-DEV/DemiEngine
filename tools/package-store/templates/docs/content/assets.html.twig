@@ -57,6 +57,8 @@
 <p><code>budget</code> records resident and decoded memory limits and the per-frame upload budget. Measure the loaded group's actual memory use with <code>Assets.memory_report()</code> when tuning these values.</p>
 
 <h2>Scene preparation budgets</h2>
+<p>For a large startup set, put the related roots in one declared group and preload its <code>asset-group://</code> ID in the project <code>assets</code> array. This batches renderer publication instead of preparing each root as a separate startup request. The group owns those resources until it is unloaded; use individual loads when independent lifetimes are required.</p>
+
 <p>Scenes automatically prepare their referenced assets before activation. The default group limits are 256 MiB resident and 64 MiB decoded, with a 3 ms upload budget per frame. For a larger scene, author a <code>*.asset-group.json</code> source anywhere in the project using the reserved <code>asset-group://implicit-scene/</code> namespace:</p>
 <pre><code>{
   "format_version": 1,
